@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>folio — Semester Study Hub</title>
+  <style>
+    :root {
+      --bg: #F6F4F0;
+      --surface: #FFFFFF;
+      --surface-2: #F1EFEA;
+      --border: #E4E2DC;
+      --text: #18181B;
+      --muted: #6E6E77;
+      --accent: #18181B;
+      --accent-text: #FFFFFF;
+      --shadow: 0 2px 14px rgba(24,24,27,.05), 0 1px 2px rgba(24,24,27,.03);
+      --shadow-lg: 0 12px 32px rgba(24,24,27,.10);
+      --radius: 20px;
+      --blue: #3B82F6; --blue-soft: #EFF6FF;
+      --green: #10B981; --green-soft: #ECFDF5;
+      --amber: #F59E0B; --amber-soft: #FFFBEB;
+      --rose: #F43F5E; --rose-soft: #FFF1F2;
+      --violet: #8B5CF6; --violet-soft: #F5F3FF;
+    }
+    html.dark {
+      --bg: #111113;
+      --surface: #1A1A1E;
+      --surface-2: #242429;
+      --border: #2C2C33;
+      --text: #F4F4F5;
+      --muted: #9CA3AF;
+      --accent: #F4F4F5;
+      --accent-text: #111113;
+      --shadow: 0 2px 14px rgba(0,0,0,.35);
+      --shadow-lg: 0 14px 36px rgba(0,0,0,.5);
+      --blue-soft: #172554;
+      --green-soft: #064E3B;
+      --amber-soft: #451A03;
+      --rose-soft: #4C0519;
+      --violet-soft: #2E1065;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+      transition: background .2s ease, color .2s ease;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: none; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+    /* Nav */
+    header {
+      position: sticky; top: 0; z-index: 40;
+      background: color-mix(in srgb, var(--bg) 85%, transparent);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .nav-left, .nav-right { display: flex; align-items: center; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -.02em; }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 11px;
+      background: var(--accent); color: var(--accent-text);
+      display: grid; place-items: center; font-weight: 800; font-size: 15px;
+    }
+    .pill-select, .btn-icon, .btn-ghost {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 999px; height: 36px; padding: 0 14px;
+      font-size: 13px; font-weight: 600; transition: .18s ease;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn-icon { width: 36px; padding: 0; justify-content: center; }
+    .pill-select:hover, .btn-icon:hover, .btn-ghost:hover { border-color: var(--muted); }
+    .btn-primary {
+      background: var(--accent); color: var(--accent-text);
+      border-radius: 999px; height: 38px; padding: 0 18px;
+      font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px;
+      transition: transform .15s ease, opacity .15s ease;
+    }
+    .btn-primary:hover { opacity: .9; }
+    .btn-primary:active { transform: scale(.97); }
+    .btn-primary:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* Layout */
+    main { padding: 32px 0 72px; }
+    .hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+    .hero p { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .hero h1 { font-size: clamp(28px, 4vw, 38px); font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px; }
+    .stat-card, .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow);
+    }
+    .stat-label { font-size: 12px; color: var(--muted); font-weight: 500; }
+    .stat-val { font-size: 26px; font-weight: 800; margin-top: 6px; letter-spacing: -.02em; }
+
+    /* Dropzone */
+    .dropzone {
+      border: 2px dashed var(--border); border-radius: 24px;
+      padding: 22px 24px; background: color-mix(in srgb, var(--surface) 70%, transparent);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      cursor: pointer; transition: .2s ease; margin-bottom: 28px;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--blue); background: var(--blue-soft); }
+    .dz-left { display: flex; align-items: center; gap: 14px; }
+    .dz-icon {
+      width: 46px; height: 46px; border-radius: 14px;
+      background: var(--accent); color: var(--accent-text);
+      display: grid; place-items: center; font-size: 20px; flex-shrink: 0;
+    }
+    .dz-title { font-weight: 700; font-size: 15px; }
+    .dz-sub { font-size: 13px; color: var(--muted); }
+
+    /* Course Grid */
+    .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .section-head h2 { font-size: 18px; font-weight: 800; }
+    .course-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .course-card {
+      text-align: left; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 24px; padding: 20px; box-shadow: var(--shadow);
+      min-height: 200px; display: flex; flex-direction: column; justify-content: space-between;
+      transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+    }
+    .course-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); border-color: var(--muted); }
+    .course-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .course-badge { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; font-weight: 800; font-size: 14px; }
+    .tag { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+    .course-code { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin-top: 14px; }
+    .course-name { font-size: 18px; font-weight: 800; margin-top: 3px; letter-spacing: -.01em; }
+    .progress-meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 7px; }
+    .progress-track { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 999px; transition: width .4s ease; }
+    .add-card {
+      border: 2px dashed var(--border); border-radius: 24px; min-height: 200px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 8px; color: var(--muted); font-size: 14px; font-weight: 600; transition: .18s ease;
+    }
+    .add-card:hover { border-color: var(--muted); color: var(--text); }
+
+    /* Course View */
+    .back-btn { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 14px; display: inline-flex; align-items: center; gap: 6px; }
+    .back-btn:hover { color: var(--text); }
+    .course-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+    .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 22px; }
+    .tab-btn {
+      padding: 9px 18px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+      white-space: nowrap; transition: .18s ease;
+    }
+    .tab-btn.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+
+    .two-col { display: grid; grid-template-columns: 5fr 7fr; gap: 18px; align-items: start; }
+    .mat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .mat-card { display: flex; align-items: flex-start; gap: 12px; padding: 16px; }
+    .mat-info { flex: 1; min-width: 0; }
+    .mat-title { font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; width: 100%; }
+    .mat-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .filter-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+    .chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+    }
+    .chip.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+
+    .input, .textarea, .select {
+      width: 100%; background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 13px; font-size: 14px; outline: none;
+    }
+    .input:focus, .textarea:focus, .select:focus { border-color: var(--blue); }
+    .textarea { resize: vertical; }
+
+    /* Chat */
+    .chat-box { display: flex; flex-direction: column; min-height: 440px; padding: 0; overflow: hidden; }
+    .chat-head { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .chat-msgs { flex: 1; padding: 18px; overflow-y: auto; max-height: 360px; display: flex; flex-direction: column; gap: 12px; }
+    .msg { max-width: 85%; padding: 10px 14px; border-radius: 16px; font-size: 14px; line-height: 1.45; }
+    .msg.user { align-self: flex-end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 4px; }
+    .msg.bot { align-self: flex-start; background: var(--surface-2); border-bottom-left-radius: 4px; }
+    .chat-foot { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+    .chat-form { display: flex; gap: 8px; }
+
+    /* Exam simulator */
+    .exam-hero { background: var(--accent); color: var(--accent-text); border-radius: 24px; padding: 24px; margin-bottom: 16px; }
+    .exam-hero p { opacity: .78; font-size: 14px; margin: 8px 0 16px; }
+    .exam-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn-invert { background: var(--surface); color: var(--text); border-radius: 999px; padding: 10px 18px; font-size: 13px; font-weight: 700; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.45);
+      backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 24px; width: 100%; max-width: 600px; max-height: 86vh;
+      display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow-lg);
+    }
+    .modal-head { padding: 18px 22px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .modal-body { padding: 20px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+    .modal-foot { padding: 14px 22px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+    .q-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--surface-2); padding: 10px 12px; border-radius: 12px; flex-wrap: wrap; }
+
+    /* Toast */
+    #toasts { position: fixed; bottom: 20px; right: 20px; z-index: 80; display: flex; flex-direction: column; gap: 8px; }
+    .toast { background: var(--accent); color: var(--accent-text); padding: 10px 16px; border-radius: 14px; font-size: 13px; font-weight: 600; box-shadow: var(--shadow-lg); }
+
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .muted { color: var(--muted); }
+    .small { font-size: 12px; }
+    .step-box { background: var(--surface-2); border-radius: 14px; padding: 14px; font-size: 13px; margin-top: 8px; }
+    .hint-box { background: var(--amber-soft); border-radius: 14px; padding: 12px 14px; font-size: 13px; margin-top: 8px; }
+    .ans-box { background: var(--green-soft); border-radius: 14px; padding: 12px 14px; font-size: 13px; margin-top: 8px; }
+    canvas#mastery-canvas { width: 100%; height: 190px; display: block; }
+
+    @media (max-width: 900px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .course-grid { grid-template-columns: repeat(2, 1fr); }
+      .two-col { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .course-grid, .mat-grid { grid-template-columns: 1fr; }
+      .hide-sm { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="toasts"></div>
+
+  <header>
+    <div class="container nav">
+      <div class="nav-left">
+        <button id="btn-home" class="brand">
+          <span class="brand-mark">f</span>
+          <span>folio</span>
+        </button>
+        <select id="semester-select" class="pill-select hide-sm" aria-label="Semester"></select>
+      </div>
+      <div class="nav-right">
+        <button id="btn-search" class="btn-ghost hide-sm">Search</button>
+        <button id="btn-upload" class="btn-primary">+ Upload Material</button>
+        <button id="btn-theme" class="btn-icon" title="Toggle theme">◐</button>
+        <button id="btn-settings" class="btn-icon" title="Settings">⚙</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="app"></main>
+
+  <!-- Upload Modal -->
+  <div id="upload-modal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <strong>Upload &amp; auto-organize</strong>
+          <div class="small muted">Include codes like 101, 102, 103 in filenames to sort automatically.</div>
+        </div>
+        <button id="close-upload" class="btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="modal-dz" class="dropzone" style="margin:0; justify-content:center; text-align:center;">
+          <input id="modal-file" type="file" multiple style="display:none" accept=".pdf,.txt,.md,.csv,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.json" />
+          <div>
+            <div class="dz-title">Click or drop course files here</div>
+            <div class="dz-sub">Text &amp; Markdown files are readable right inside folio.</div>
+          </div>
+        </div>
+        <div class="card" style="padding:14px;">
+          <div class="between" style="margin-bottom:8px;">
+            <span class="small muted" style="font-weight:700;">OR ADD A QUICK NOTE</span>
+            <button id="btn-queue-note" class="small" style="font-weight:700; color:var(--blue);">+ Add to queue</button>
+          </div>
+          <div class="row" style="margin-bottom:8px;">
+            <input id="qn-title" class="input" style="flex:2;" placeholder="Title (e.g. 102 Midterm Summary)" />
+            <select id="qn-cat" class="select" style="flex:1;">
+              <option>Lectures</option><option>Problem Sets</option><option>Notes</option><option>Past Exams</option>
+            </select>
+          </div>
+          <textarea id="qn-body" class="textarea" rows="2" placeholder="Paste key formulas, notes, or problem text..."></textarea>
+        </div>
+        <div id="queue-wrap" class="stack" style="display:none;"></div>
+      </div>
+      <div class="modal-foot">
+        <button id="cancel-upload" class="btn-ghost">Cancel</button>
+        <button id="commit-upload" class="btn-primary" disabled>Organize into courses</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search Modal -->
+  <div id="search-modal" class="modal-backdrop">
+    <div class="modal" style="max-width:520px;">
+      <div class="modal-head">
+        <input id="search-input" class="input" style="border:none; background:transparent; padding:0;" placeholder="Search courses, files, or problems..." />
+        <button id="close-search" class="btn-icon">✕</button>
+      </div>
+      <div id="search-results" class="modal-body" style="max-height:340px;"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal-backdrop">
+    <div class="modal" style="max-width:440px;">
+      <div class="modal-head"><strong>Workspace</strong><button id="close-settings" class="btn-icon">✕</button></div>
+      <div class="modal-body">
+        <div>
+          <div class="small muted" style="font-weight:700; margin-bottom:6px;">NEW SEMESTER</div>
+          <div class="row">
+            <input id="new-sem-name" class="input" style="flex:1;" placeholder="e.g. Spring 2027" />
+            <button id="btn-create-sem" class="btn-primary">Create</button>
+          </div>
+        </div>
+        <div style="border-top:1px solid var(--border); padding-top:14px;">
+          <div class="small muted" style="font-weight:700; margin-bottom:8px;">BACKUP</div>
+          <div class="row">
+            <button id="btn-export" class="btn-ghost">Export JSON</button>
+            <label class="btn-ghost" style="cursor:pointer;">Import JSON<input id="input-import" type="file" accept=".json" style="display:none;" /></label>
+            <button id="btn-reset" class="btn-ghost" style="color:var(--rose);">Reset sample</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Course Modal -->
+  <div id="course-modal" class="modal-backdrop">
+    <div class="modal" style="max-width:420px;">
+      <div class="modal-head"><strong>Add a course</strong><button id="close-course" class="btn-icon">✕</button></div>
+      <div class="modal-body">
+        <input id="nc-code" class="input" placeholder="Course code (e.g. 106)" />
+        <input id="nc-name" class="input" placeholder="Course name (e.g. Discrete Math)" />
+        <input id="nc-exam" class="input" placeholder="Exam date (optional, e.g. Jan 28)" />
+        <select id="nc-color" class="select">
+          <option value="blue">Cobalt Blue</option>
+          <option value="green">Emerald Green</option>
+          <option value="amber">Warm Amber</option>
+          <option value="rose">Coral Rose</option>
+          <option value="violet">Soft Violet</option>
+        </select>
+      </div>
+      <div class="modal-foot">
+        <button id="cancel-course" class="btn-ghost">Cancel</button>
+        <button id="save-course" class="btn-primary">Add course</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Preview Modal -->
+  <div id="preview-modal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <span id="pv-cat" class="tag"></span>
+          <div id="pv-title" style="font-weight:800; font-size:17px; margin-top:6px;"></div>
+          <div id="pv-meta" class="small muted"></div>
+        </div>
+        <button id="close-preview" class="btn-icon">✕</button>
+      </div>
+      <div id="pv-body" class="modal-body" style="white-space:pre-wrap; font-size:14px;"></div>
+      <div class="modal-foot">
+        <button id="pv-toggle" class="btn-ghost"></button>
+        <button id="pv-brainstorm" class="btn-primary">Brainstorm this</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const KEY = 'folio_offline_v1';
+    const API_AVAILABLE = /^https?:$/.test(window.location.protocol);
+    const CATS = ['Lectures', 'Problem Sets', 'Notes', 'Past Exams'];
+    const COLOR_MAP = {
+      blue:   { hex: '#3B82F6', soft: 'var(--blue-soft)' },
+      green:  { hex: '#10B981', soft: 'var(--green-soft)' },
+      amber:  { hex: '#F59E0B', soft: 'var(--amber-soft)' },
+      rose:   { hex: '#F43F5E', soft: 'var(--rose-soft)' },
+      violet: { hex: '#8B5CF6', soft: 'var(--violet-soft)' }
+    };
+
+    const uid = (p = 'id') => `${p}_${Math.random().toString(36).slice(2, 9)}`;
+    const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+    function defaultData() {
+      return {
+        theme: 'light',
+        activeSemId: 'sem_1',
+        semesters: [{
+          id: 'sem_1',
+          name: 'Fall 2026',
+          courses: [
+            {
+              id: 'c_101', code: '101', name: 'Foundations of Calculus', color: 'blue', examDate: 'Jan 12',
+              materials: [
+                { id: 'm1', title: '101_Week1_Limits_and_Continuity.pdf', category: 'Lectures', size: '2.4 MB', date: 'Sep 14', reviewed: true, content: 'Key concepts:\n• Epsilon-delta definition\n• Squeeze Theorem\n• Intermediate Value Theorem (IVT)' },
+                { id: 'm2', title: '101_Chain_Rule_Notes.md', category: 'Notes', size: '18 KB', date: 'Oct 02', reviewed: true, content: 'd/dx [f(g(x))] = f\'(g(x)) · g\'(x)\nImplicit differentiation & linear approximation.' },
+                { id: 'm3', title: '101_Problem_Set_03_Optimization.pdf', category: 'Problem Sets', size: '840 KB', date: 'Oct 21', reviewed: false, content: '8 optimization problems covering enclosures, cylinders, and shortest distance.' },
+                { id: 'm4', title: '101_Midterm_2025_Solutions.pdf', category: 'Past Exams', size: '1.7 MB', date: 'Nov 10', reviewed: false, content: 'Past midterm paper with rubric: limits, derivatives, related rates, curve sketching.' }
+              ],
+              problems: [
+                { id: 'p1', title: 'Evaluate lim(x→0) sin(5x) / (3x)', difficulty: 'Warm-up', mastered: true, prompt: 'Compute the limit as x approaches 0 without L\'Hôpital\'s rule.', hint: 'Rewrite to create sin(u)/u where u = 5x.', steps: ['Factor out 1/3.', 'Multiply top and bottom by 5: (5/3) · sin(5x)/(5x).', 'Apply lim(u→0) sin(u)/u = 1.'], answer: '5/3' },
+                { id: 'p2', title: 'Minimize surface area of a 1L cylinder', difficulty: 'Exam', mastered: false, prompt: 'Find radius r minimizing surface area for fixed volume V = 1000 cm³.', hint: 'Substitute h = 1000/(πr²) into A = 2πr² + 2πrh.', steps: ['A(r) = 2πr² + 2000/r.', 'Set A\'(r) = 4πr - 2000/r² = 0.', 'Solve r³ = 500/π.'], answer: 'r ≈ 5.42 cm' },
+                { id: 'p3', title: 'Unique root of x⁵ + x - 1 = 0', difficulty: 'Stretch', mastered: false, prompt: 'Prove the equation has exactly one real solution.', hint: 'Combine IVT with strict monotonicity.', steps: ['f(0) = -1 < 0 and f(1) = 1 > 0 → root in (0,1).', 'f\'(x) = 5x⁴ + 1 ≥ 1 > 0 → strictly increasing.'], answer: 'Exactly one root in (0, 1).' }
+              ],
+              chat: [{ role: 'bot', text: 'Your 101 folder has 4 items ready. Ask to connect topics, spot exam traps, or map a 7-day study plan.' }],
+              ideas: [
+                { id: 'i1', tag: 'Exam Trap', text: 'Always check interval endpoints alongside critical points on optimization questions.' },
+                { id: 'i2', tag: 'Big Idea', text: 'A derivative is just a zoomed-in straight line.' }
+              ]
+            },
+            {
+              id: 'c_102', code: '102', name: 'Linear Algebra', color: 'green', examDate: 'Jan 15',
+              materials: [
+                { id: 'm5', title: '102_Vector_Spaces.pdf', category: 'Lectures', size: '1.9 MB', date: 'Sep 18', reviewed: true, content: 'Independence, span, basis, dimension theorem.' },
+                { id: 'm6', title: '102_Eigenvalues_Cheat_Sheet.md', category: 'Notes', size: '14 KB', date: 'Nov 04', reviewed: false, content: 'Solve det(A - λI) = 0, then find null space of (A - λI).' }
+              ],
+              problems: [
+                { id: 'p4', title: 'Eigenvalues of [[4,1],[2,3]]', difficulty: 'Warm-up', mastered: false, prompt: 'Find both eigenvalues of A.', hint: 'trace(A) = λ₁ + λ₂, det(A) = λ₁·λ₂.', steps: ['det(A-λI) = (4-λ)(3-λ) - 2 = λ² - 7λ + 10.', 'Factor (λ-5)(λ-2) = 0.'], answer: 'λ = 5, 2' }
+              ],
+              chat: [{ role: 'bot', text: 'Eigenvalues and projections appear on nearly every 102 final. What concept should we unpack?' }],
+              ideas: [{ id: 'i3', tag: 'Intuition', text: 'Eigenvectors are directions a matrix stretches or flips without rotating.' }]
+            },
+            {
+              id: 'c_103', code: '103', name: 'Algorithms & Logic', color: 'amber', examDate: 'Jan 19',
+              materials: [
+                { id: 'm7', title: '103_Divide_and_Conquer.pdf', category: 'Lectures', size: '3.1 MB', date: 'Oct 05', reviewed: true, content: 'Master Theorem, Merge Sort, Binary Search invariants.' },
+                { id: 'm8', title: '103_Dynamic_Programming_Set.pdf', category: 'Problem Sets', size: '920 KB', date: 'Nov 08', reviewed: false, content: 'Coin change, LIS, 0/1 knapsack, edit distance.' }
+              ],
+              problems: [
+                { id: 'p5', title: 'Solve T(n) = 2T(n/2) + n', difficulty: 'Warm-up', mastered: true, prompt: 'Find the tight bound.', hint: 'Compare f(n) with n^(log_b a).', steps: ['a=2, b=2 → n¹ = n.', 'Case 2 of Master Theorem applies.'], answer: 'Θ(n log n)' }
+              ],
+              chat: [{ role: 'bot', text: 'Ready to practice DP state transitions or recurrence shortcuts for 103?' }],
+              ideas: [{ id: 'i4', tag: 'Pattern', text: 'DP = define state, write transition, verify base cases.' }]
+            },
+            {
+              id: 'c_104', code: '104', name: 'Probability & Stats', color: 'rose', examDate: 'Jan 22',
+              materials: [
+                { id: 'm9', title: '104_Bayes_Theorem.pdf', category: 'Lectures', size: '1.5 MB', date: 'Sep 29', reviewed: false, content: 'Total probability, Bayes theorem, base-rate fallacy.' }
+              ],
+              problems: [
+                { id: 'p6', title: 'Diagnostic test Bayes problem', difficulty: 'Exam', mastered: false, prompt: '1% prevalence, 95% sensitivity, 90% specificity. Find P(D | Positive).', hint: 'Compute P(Pos) using Law of Total Probability.', steps: ['P(Pos) = 0.95×0.01 + 0.10×0.99 = 0.1085.', 'P(D|Pos) = 0.0095 / 0.1085 ≈ 8.76%.'], answer: '≈ 8.76%' }
+              ],
+              chat: [{ role: 'bot', text: 'Tip: turn Bayes percentages into a crowd of 1,000 people!' }],
+              ideas: [{ id: 'i5', tag: 'Hack', text: 'Fake population of 1,000 turns Bayes into simple counting.' }]
+            },
+            {
+              id: 'c_105', code: '105', name: 'Systems & Design', color: 'violet', examDate: 'Jan 26',
+              materials: [
+                { id: 'm10', title: '105_Memory_Hierarchy.pdf', category: 'Lectures', size: '2.2 MB', date: 'Oct 14', reviewed: true, content: 'Spatial vs temporal locality, cache hit rate, AMAT.' }
+              ],
+              problems: [
+                { id: 'p7', title: 'Amdahl\'s Law speedup', difficulty: 'Warm-up', mastered: false, prompt: '80% parallelizable on 4 cores. Max speedup?', hint: '1 / ((1 - P) + P/S).', steps: ['0.20 + 0.80/4 = 0.40.', '1 / 0.40 = 2.5×.'], answer: '2.5×' }
+              ],
+              chat: [{ role: 'bot', text: 'Ask about AMAT, caching trade-offs, or Amdahl\'s Law for 105.' }],
+              ideas: [{ id: 'i6', tag: 'Concept', text: 'Infinite cores never beat the sequential bottleneck.' }]
+            }
+          ]
+        }]
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && Array.isArray(p.semesters) && p.semesters.length) return p;
+        }
+      } catch (e) {}
+      return defaultData();
+    }
+    let remoteReady = false;
+    let remoteSaveTimer = null;
+    let remoteSaveInFlight = false;
+    let remoteSaveQueued = false;
+
+    async function apiRequest(path, options = {}) {
+      const response = await fetch(path, options);
+      if (response.status === 204) return null;
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Could not save your changes');
+      return payload.data;
+    }
+    function saveLocalState() {
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    }
+    async function persistWorkspace() {
+      if (!API_AVAILABLE || !remoteReady) return;
+      if (remoteSaveInFlight) { remoteSaveQueued = true; return; }
+      remoteSaveInFlight = true;
+      try {
+        await apiRequest('/api/workspace', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) });
+      } catch (error) {
+        console.error('Folio sync failed:', error);
+        toast('Changes are saved on this device; server sync will retry.');
+      } finally {
+        remoteSaveInFlight = false;
+        if (remoteSaveQueued) { remoteSaveQueued = false; persistWorkspace(); }
+      }
+    }
+    function saveState() {
+      saveLocalState();
+      if (!API_AVAILABLE || !remoteReady) return;
+      clearTimeout(remoteSaveTimer);
+      remoteSaveTimer = setTimeout(persistWorkspace, 350);
+    }
+    async function hydrateWorkspace() {
+      if (!API_AVAILABLE) return;
+      try {
+        const remote = await apiRequest('/api/workspace');
+        remoteReady = true;
+        if (Array.isArray(remote.semesters) && remote.semesters.length) {
+          state = remote;
+          saveLocalState();
+        } else {
+          await persistWorkspace();
+        }
+        render();
+      } catch (error) {
+        console.error('Folio backend unavailable:', error);
+        toast('Working offline — changes stay on this device until the server is available.');
+      }
+    }
+
+    let state = loadState();
+    let ui = {
+      courseId: null, tab: 'materials', matFilter: 'All', matQ: '',
+      hints: {}, sols: {}, solverInput: '', solverRes: null,
+      queue: [], examMode: false, examSec: 900, timer: null, examAns: {}, examDone: false,
+      diff: 'All', previewId: null
+    };
+
+    const getSem = () => state.semesters.find(s => s.id === state.activeSemId) || state.semesters[0];
+    const getCourse = () => getSem().courses.find(c => c.id === ui.courseId) || null;
+    const progress = c => {
+      const total = c.materials.length + c.problems.length;
+      if (!total) return 0;
+      return Math.round(((c.materials.filter(m => m.reviewed).length + c.problems.filter(p => p.mastered).length) / total) * 100);
+    };
+    const fmtSize = b => !b ? 'Note' : b < 1024 ? `${b} B` : b < 1048576 ? `${(b/1024).toFixed(0)} KB` : `${(b/1048576).toFixed(1)} MB`;
+    const fmtTime = s => `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+    const stopTimer = () => { if (ui.timer) { clearInterval(ui.timer); ui.timer = null; } };
+
+    function toast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.getElementById('toasts').appendChild(el);
+      setTimeout(() => el.remove(), 2500);
+    }
+
+    function guessCat(name) {
+      const l = name.toLowerCase();
+      if (/exam|midterm|final|past|quiz|test/.test(l)) return 'Past Exams';
+      if (/set|hw|homework|assignment|exercise|sheet|lab|prob/.test(l)) return 'Problem Sets';
+      if (/note|summary|cheat|review|outline|guide/.test(l)) return 'Notes';
+      return 'Lectures';
+    }
+    function guessCourse(name, sem) {
+      for (const c of sem.courses) {
+        const re = new RegExp(`(^|[^0-9])${c.code.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}([^0-9]|$)`, 'i');
+        if (re.test(name)) return c.id;
+      }
+      const l = name.toLowerCase();
+      for (const c of sem.courses) {
+        if (c.name.toLowerCase().split(/\s+/).filter(w => w.length > 3).some(w => l.includes(w))) return c.id;
+      }
+      return ui.courseId || (sem.courses[0] && sem.courses[0].id);
+    }
+
+    function evalMath(expr) {
+      const clean = expr.replace(/×/g,'*').replace(/÷/g,'/').replace(/\^/g,'**')
+        .replace(/sqrt\(/gi,'Math.sqrt(').replace(/abs\(/gi,'Math.abs(')
+        .replace(/sin\(/gi,'Math.sin(').replace(/cos\(/gi,'Math.cos(')
+        .replace(/log\(/gi,'Math.log10(').replace(/ln\(/gi,'Math.log(')
+        .replace(/pi/gi,'Math.PI').replace(/\be\b/g,'Math.E');
+      if (!/^[0-9+\-*/().\sMathsqrabcoletgPIE,]+$/.test(clean)) return null;
+      try {
+        const v = Function(`"use strict"; return (${clean});`)();
+        return typeof v === 'number' && isFinite(v) ? v : null;
+      } catch (e) { return null; }
+    }
+
+    function solveLocal(text, course) {
+      const v = evalMath(text);
+      if (v !== null) {
+        const r = Number.isInteger(v) ? v : Number(v.toFixed(6));
+        return { kind: 'Exact Calculation', head: `Result = ${r}`, steps: [`Expression: ${text}`, 'Applied standard order of operations.', `Evaluated to ${r}.`] };
+      }
+      const words = text.toLowerCase().split(/\W+/).filter(w => w.length > 3);
+      const mp = course.problems.find(p => words.some(w => (p.title + ' ' + p.prompt).toLowerCase().includes(w)));
+      if (mp) return { kind: 'Matched Walkthrough', head: mp.title, steps: [mp.hint ? `Hint: ${mp.hint}` : 'Check course definitions.', ...mp.steps, `Answer: ${mp.answer}`] };
+      const mm = course.materials.find(m => words.some(w => (m.title + ' ' + (m.content||'')).toLowerCase().includes(w)));
+      return { kind: 'Structured Breakdown', head: 'Study approach', steps: ['Write down given facts and target goal.', mm ? `Closest note: ${mm.title}` : `Review your ${course.materials.length} uploaded files.`, 'Test a small concrete case to verify edge cases.'] };
+    }
+
+    function brainstormReply(q, c) {
+      const l = q.toLowerCase();
+      const files = c.materials.map(m => m.title.replace(/\.[^.]+$/,'').replace(/_/g,' ')).slice(0,3).join(', ') || `Course ${c.code}`;
+      if (/connect|link|overview/.test(l)) return `Map how your files (${files}) build on each other: definitions → problem set tricks → past exam patterns.`;
+      if (/trap|exam|mistake/.test(l)) return `Common ${c.name} exam traps: missing boundary cases, sign slips under pressure, and skipping theorem assumptions. Try the 15-min mock sprint!`;
+      if (/plan|7-day|week/.test(l)) return `7-day plan for ${c.code}: Days 1–2 review ${c.materials.length} files, Days 3–5 drill Solver walkthroughs, Day 6 take the 30-min mock, Day 7 redo missed items.`;
+      if (/simple|eli5|new/.test(l)) return `Summarize one file from ${c.name} in 3 plain sentences. Anywhere you hesitate is your highest-leverage study spot.`;
+      return `For "${q.trim()}" in ${c.name}, tie it back to ${files} and pin the core takeaway to your Idea board for ${c.examDate || 'exam day'}.`;
+    }
+
+    function drawChart(course) {
+      const cv = document.getElementById('mastery-canvas');
+      if (!cv) return;
+      const dpr = window.devicePixelRatio || 1;
+      const w = cv.clientWidth || 320, h = 190;
+      cv.width = w * dpr; cv.height = h * dpr;
+      const ctx = cv.getContext('2d');
+      ctx.scale(dpr, dpr);
+      const col = (COLOR_MAP[course.color] || COLOR_MAP.blue).hex;
+      const isDark = state.theme === 'dark';
+      const matP = course.materials.length ? Math.round(course.materials.filter(m=>m.reviewed).length / course.materials.length * 100) : 0;
+      const solP = course.problems.length ? Math.round(course.problems.filter(p=>p.mastered).length / course.problems.length * 100) : 0;
+      const ex = course.problems.filter(p => p.difficulty !== 'Warm-up');
+      const exP = ex.length ? Math.round(ex.filter(p=>p.mastered).length / ex.length * 100) : 0;
+      const vals = [matP, solP, exP];
+      const labels = ['Materials', 'Solver', 'Exam Level'];
+
+      ctx.clearRect(0, 0, w, h);
+      const padL = 36, padB = 30, padT = 16, bw = Math.min(54, (w - padL - 30) / 4.2);
+      const ch = h - padB - padT;
+      ctx.font = '11px -apple-system, sans-serif';
+      ctx.fillStyle = isDark ? '#9CA3AF' : '#6E6E77';
+      [0, 50, 100].forEach(t => {
+        const y = padT + ch - (t / 100) * ch;
+        ctx.strokeStyle = isDark ? '#2C2C33' : '#E4E2DC';
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - 10, y); ctx.stroke();
+        ctx.fillText(t + '%', 4, y + 4);
+      });
+      vals.forEach((v, i) => {
+        const x = padL + 24 + i * ((w - padL - 40) / 3);
+        const bh = Math.max(4, (v / 100) * ch);
+        const y = padT + ch - bh;
+        ctx.fillStyle = col;
+        ctx.globalAlpha = 1 - i * 0.16;
+        ctx.beginPath(); ctx.roundRect(x, y, bw, bh, 8); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = isDark ? '#F4F4F5' : '#18181B';
+        ctx.fillText(labels[i], x + bw / 2 - ctx.measureText(labels[i]).width / 2, h - 10);
+      });
+    }
+
+    function render() {
+      document.documentElement.classList.toggle('dark', state.theme === 'dark');
+      const sel = document.getElementById('semester-select');
+      sel.innerHTML = state.semesters.map(s => `<option value="${s.id}" ${s.id === state.activeSemId ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+      const root = document.getElementById('app');
+      const c = getCourse();
+      if (!c) { renderHome(root); } else { renderCourse(root, c); }
+    }
+
+    function renderHome(root) {
+      const sem = getSem();
+      const files = sem.courses.reduce((a,c) => a + c.materials.length, 0);
+      const probs = sem.courses.reduce((a,c) => a + c.problems.length, 0);
+      const ideas = sem.courses.reduce((a,c) => a + c.ideas.length, 0);
+      const avg = sem.courses.length ? Math.round(sem.courses.reduce((a,c) => a + progress(c), 0) / sem.courses.length) : 0;
+
+      root.innerHTML = `
+        <div class="hero">
+          <div>
+            <p>${esc(sem.name)} · ${sem.courses.length} active courses</p>
+            <h1>Your semester, neatly sorted.</h1>
+          </div>
+          <button id="home-add-course" class="btn-ghost">+ Add course</button>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-label">Organized files</div><div class="stat-val">${files}</div></div>
+          <div class="stat-card"><div class="stat-label">Solver bank</div><div class="stat-val">${probs}</div></div>
+          <div class="stat-card"><div class="stat-label">Saved ideas</div><div class="stat-val">${ideas}</div></div>
+          <div class="stat-card"><div class="stat-label">Exam readiness</div><div class="stat-val">${avg}%</div></div>
+        </div>
+        <div id="home-dz" class="dropzone">
+          <div class="dz-left">
+            <div class="dz-icon">↑</div>
+            <div>
+              <div class="dz-title">Drop all your semester files here at once</div>
+              <div class="dz-sub">Name files with course codes (101, 102, 103...) and folio sorts them automatically.</div>
+            </div>
+          </div>
+          <span class="btn-ghost">Browse files</span>
+        </div>
+        <div class="section-head">
+          <h2>Courses</h2>
+          <span class="small muted">Click a course for materials, solver, brainstorm &amp; exam prep</span>
+        </div>
+        <div class="course-grid">
+          ${sem.courses.map(c => {
+            const col = COLOR_MAP[c.color] || COLOR_MAP.blue;
+            const p = progress(c);
+            return `
+              <button class="course-card" data-open="${c.id}">
+                <div>
+                  <div class="course-top">
+                    <span class="course-badge" style="background:${col.soft}; color:${col.hex};">${esc(c.code)}</span>
+                    ${c.examDate ? `<span class="tag">Exam ${esc(c.examDate)}</span>` : ''}
+                  </div>
+                  <div class="course-code" style="color:${col.hex};">Course ${esc(c.code)}</div>
+                  <div class="course-name">${esc(c.name)}</div>
+                </div>
+                <div style="margin-top:20px;">
+                  <div class="progress-meta"><span>${c.materials.length} files · ${c.problems.length} problems</span><strong>${p}%</strong></div>
+                  <div class="progress-track"><div class="progress-fill" style="width:${p}%; background:${col.hex};"></div></div>
+                </div>
+              </button>`;
+          }).join('')}
+          <button id="card-add-course" class="add-card">+ Add another course</button>
+        </div>`;
+
+      root.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
+        stopTimer(); ui.courseId = b.dataset.open; ui.tab = 'materials'; ui.examMode = false; ui.solverRes = null; render(); window.scrollTo(0,0);
+      });
+      document.getElementById('home-add-course').onclick = openCourseModal;
+      document.getElementById('card-add-course').onclick = openCourseModal;
+      const dz = document.getElementById('home-dz');
+      dz.onclick = openUploadModal;
+      dz.ondragover = e => { e.preventDefault(); dz.classList.add('drag'); };
+      dz.ondragleave = () => dz.classList.remove('drag');
+      dz.ondrop = e => { e.preventDefault(); dz.classList.remove('drag'); if (e.dataTransfer.files?.length) { openUploadModal(); queueFiles(e.dataTransfer.files); } };
+    }
+
+    function renderCourse(root, c) {
+      const col = COLOR_MAP[c.color] || COLOR_MAP.blue;
+      const p = progress(c);
+      const tabs = [
+        ['materials', `Materials (${c.materials.length})`],
+        ['solver', `Solver (${c.problems.length})`],
+        ['brainstorm', `Brainstorm (${c.ideas.length})`],
+        ['exam', 'Exam Prep']
+      ];
+      let body = '';
+      if (ui.tab === 'materials') {
+        const q = ui.matQ.toLowerCase();
+        const list = c.materials.filter(m => (ui.matFilter === 'All' || m.category === ui.matFilter) && (!q || m.title.toLowerCase().includes(q) || (m.content||'').toLowerCase().includes(q)));
+        body = `
+          <div class="filter-bar">
+            <div class="chip-row">${['All', ...CATS].map(f => `<button class="chip ${ui.matFilter===f?'active':''}" data-mf="${f}">${f}</button>`).join('')}</div>
+            <div class="row">
+              <input id="mat-q" class="input" style="width:200px; padding:7px 12px;" value="${esc(ui.matQ)}" placeholder="Filter materials..." />
+              <button id="c-upload" class="btn-primary" style="height:34px; padding:0 14px;">+ Add</button>
+            </div>
+          </div>
+          ${list.length ? `<div class="mat-grid">${list.map(m => `
+            <div class="card mat-card">
+              <div class="course-badge" style="background:${col.soft}; color:${col.hex}; width:38px; height:38px; font-size:12px; flex-shrink:0;">${esc(m.category[0])}</div>
+              <div class="mat-info">
+                <button class="mat-title" data-pv="${m.id}">${esc(m.title)}</button>
+                <div class="mat-meta">${esc(m.category)} · ${esc(m.size)} · ${esc(m.date)}</div>
+              </div>
+              <div class="row" style="gap:4px;">
+                <button class="btn-icon" style="width:30px; height:30px; ${m.reviewed?'background:var(--green-soft); color:var(--green);':''}" data-rev="${m.id}" title="Toggle reviewed">✓</button>
+                <button class="btn-icon" style="width:30px; height:30px; color:var(--muted);" data-del="${m.id}" title="Delete">✕</button>
+              </div>
+            </div>`).join('')}</div>` : `<div class="card" style="text-align:center; padding:44px; color:var(--muted);">No materials yet — click + Add to upload.</div>`}`;
+      } else if (ui.tab === 'solver') {
+        body = `
+          <div class="two-col">
+            <div class="stack">
+              <div class="card stack">
+                <strong>Quick problem solver</strong>
+                <textarea id="sol-in" class="textarea" rows="3" placeholder="Try: (12 * 4 + 8) / 7  or  sqrt(144) + 3^2  or paste a question...">${esc(ui.solverInput)}</textarea>
+                <div class="row">
+                  <button id="run-sol" class="btn-primary" style="flex:1; justify-content:center;">Solve &amp; break down</button>
+                  <button id="save-sol" class="btn-ghost" title="Save to bank">Save</button>
+                </div>
+                ${ui.solverRes ? `<div class="step-box" style="background:${col.soft};">
+                  <div class="small" style="font-weight:700; color:${col.hex};">${esc(ui.solverRes.kind)}</div>
+                  <div style="font-weight:800; font-size:17px; margin:4px 0 6px;">${esc(ui.solverRes.head)}</div>
+                  <ul style="padding-left:18px;">${ui.solverRes.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>
+                </div>` : ''}
+              </div>
+              <details class="card">
+                <summary style="font-weight:700; font-size:14px; cursor:pointer;">+ Add custom worked problem</summary>
+                <div class="stack" style="margin-top:12px;">
+                  <input id="np-title" class="input" placeholder="Title" />
+                  <select id="np-diff" class="select"><option>Warm-up</option><option>Exam</option><option>Stretch</option></select>
+                  <textarea id="np-prompt" class="textarea" rows="2" placeholder="Problem statement..."></textarea>
+                  <input id="np-ans" class="input" placeholder="Final answer" />
+                  <button id="np-save" class="btn-primary" style="justify-content:center;">Save problem</button>
+                </div>
+              </details>
+            </div>
+            <div class="stack">
+              ${c.problems.map(pr => `
+                <div class="card">
+                  <div class="between">
+                    <div>
+                      <span class="tag">${esc(pr.difficulty)}</span>
+                      <div style="font-weight:800; font-size:16px; margin-top:6px;">${esc(pr.title)}</div>
+                    </div>
+                    <button class="chip ${pr.mastered?'active':''}" data-mast="${pr.id}">${pr.mastered ? 'Mastered ✓' : 'Mark done'}</button>
+                  </div>
+                  <p style="font-size:14px; color:var(--muted); margin:10px 0;">${esc(pr.prompt)}</p>
+                  <div class="row">
+                    ${pr.hint ? `<button class="btn-ghost" style="height:32px; font-size:12px;" data-hint="${pr.id}">${ui.hints[pr.id]?'Hide hint':'Show hint'}</button>` : ''}
+                    <button class="btn-ghost" style="height:32px; font-size:12px; background:${col.soft}; color:${col.hex}; border-color:transparent;" data-sol="${pr.id}">${ui.sols[pr.id]?'Hide steps':'Reveal solution'}</button>
+                  </div>
+                  ${ui.hints[pr.id] && pr.hint ? `<div class="hint-box"><strong>Hint:</strong> ${esc(pr.hint)}</div>` : ''}
+                  ${ui.sols[pr.id] ? `<div class="step-box"><ol style="padding-left:18px; margin-bottom:8px;">${pr.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><strong>Answer: ${esc(pr.answer)}</strong></div>` : ''}
+                </div>`).join('')}
+            </div>
+          </div>`;
+      } else if (ui.tab === 'brainstorm') {
+        const prompts = ['Connect topics', 'Explain simply', 'Common exam traps', '7-day study plan'];
+        body = `
+          <div class="two-col">
+            <div class="card chat-box">
+              <div class="chat-head">
+                <div><strong>Course brainstorm</strong><div class="small muted">Grounded in ${c.materials.length} items in ${esc(c.code)}</div></div>
+                <button id="clr-chat" class="small muted">Reset</button>
+              </div>
+              <div id="chat-msgs" class="chat-msgs">
+                ${c.chat.map(m => `<div class="msg ${m.role}">${esc(m.text)}${m.role==='bot'?`<div><button class="small" style="color:${col.hex}; font-weight:700; margin-top:4px;" data-pin="${esc(m.text)}">Pin to board</button></div>`:''}</div>`).join('')}
+              </div>
+              <div class="chat-foot">
+                <div class="chip-row">${prompts.map(q=>`<button class="chip" data-qp="${q}">${q}</button>`).join('')}</div>
+                <form id="chat-form" class="chat-form">
+                  <input id="chat-in" class="input" style="border-radius:999px;" placeholder="Ask about your material or brainstorm ideas..." />
+                  <button type="submit" class="btn-primary">Send</button>
+                </form>
+              </div>
+            </div>
+            <div class="stack">
+              <strong>Idea board (${c.ideas.length})</strong>
+              ${c.ideas.map(i => `<div class="card between" style="padding:14px;"><div><span class="tag" style="background:${col.soft}; color:${col.hex};">${esc(i.tag)}</span><p style="font-size:14px; margin-top:6px;">${esc(i.text)}</p></div><button class="muted" data-di="${i.id}">✕</button></div>`).join('')}
+              <div class="card stack" style="padding:14px; border-style:dashed;">
+                <input id="ni-text" class="input" placeholder="Pin your own insight..." />
+                <div class="between">
+                  <select id="ni-tag" class="select" style="width:auto;"><option>Big Idea</option><option>Exam Trap</option><option>Intuition</option><option>Project</option></select>
+                  <button id="ni-add" class="btn-primary" style="height:32px; padding:0 14px;">Pin</button>
+                </div>
+              </div>
+            </div>
+          </div>`;
+      } else if (ui.tab === 'exam') {
+        if (ui.examMode) {
+          body = `
+            <div class="card between" style="margin-bottom:16px;">
+              <div><div class="small muted">Mock Exam · Course ${esc(c.code)}</div><div id="ex-time" style="font-size:24px; font-weight:800;">${fmtTime(ui.examSec)}</div></div>
+              <div class="row">
+                ${!ui.examDone ? `<button id="ex-submit" class="btn-primary">Submit &amp; Grade</button>` : ''}
+                <button id="ex-exit" class="btn-ghost">Exit</button>
+              </div>
+            </div>
+            <div class="stack">${c.problems.map((pr, idx) => `
+              <div class="card stack">
+                <div class="between"><span class="small muted" style="font-weight:700;">Q${idx+1} · ${esc(pr.difficulty)}</span>${ui.examDone ? `<button class="chip ${pr.mastered?'active':''}" data-mast="${pr.id}">${pr.mastered?'Got it ✓':'Mark got it'}</button>` : ''}</div>
+                <strong>${esc(pr.title)}</strong>
+                <div class="muted" style="font-size:14px;">${esc(pr.prompt)}</div>
+                <textarea class="textarea" rows="2" data-exans="${pr.id}" ${ui.examDone?'disabled':''} placeholder="Your solution...">${esc(ui.examAns[pr.id]||'')}</textarea>
+                ${ui.examDone ? `<div class="ans-box"><strong>Answer: ${esc(pr.answer)}</strong><div class="small muted" style="margin-top:4px;">${pr.steps.map(esc).join(' → ')}</div></div>` : ''}
+              </div>`).join('')}</div>`;
+        } else {
+          const list = c.problems.filter(pr => ui.diff === 'All' || pr.difficulty === ui.diff);
+          body = `
+            <div class="two-col">
+              <div>
+                <div class="exam-hero">
+                  <div class="small" style="font-weight:700; opacity:.75;">EXAM SIMULATOR</div>
+                  <h2 style="font-size:24px; font-weight:800; margin-top:6px;">Test yourself on ${esc(c.code)}</h2>
+                  <p>Run a timed mock paper with all ${c.problems.length} problems, then check against the rubric.</p>
+                  <div class="exam-actions">
+                    <button class="btn-invert" data-start="900">15 min sprint</button>
+                    <button class="btn-ghost" style="background:rgba(255,255,255,.15); color:#fff; border-color:transparent;" data-start="1800">30 min mock</button>
+                  </div>
+                </div>
+                <div class="card">
+                  <strong style="display:block; margin-bottom:10px;">Course mastery</strong>
+                  <canvas id="mastery-canvas"></canvas>
+                </div>
+              </div>
+              <div class="stack">
+                <div class="between">
+                  <strong>Exam-level problems</strong>
+                  <div class="chip-row">${['All','Warm-up','Exam','Stretch'].map(d=>`<button class="chip ${ui.diff===d?'active':''}" data-diff="${d}">${d}</button>`).join('')}</div>
+                </div>
+                ${list.map(pr => `<div class="card between" style="padding:14px;"><div><span class="tag">${esc(pr.difficulty)}</span><strong style="margin-left:8px; font-size:14px;">${esc(pr.title)}</strong></div><button class="btn-ghost" style="height:32px; font-size:12px;" data-jump="${pr.id}">Practice</button></div>`).join('')}
+              </div>
+            </div>`;
+        }
+      }
+
+      root.innerHTML = `
+        <button id="go-home" class="back-btn">← All courses</button>
+        <div class="card course-banner">
+          <div class="row" style="gap:14px;">
+            <span class="course-badge" style="width:52px; height:52px; font-size:16px; background:${col.soft}; color:${col.hex};">${esc(c.code)}</span>
+            <div>
+              <div class="small" style="font-weight:700; color:${col.hex};">COURSE ${esc(c.code)}${c.examDate ? ` · EXAM ${esc(c.examDate)}` : ''}</div>
+              <h1 style="font-size:26px; font-weight:800; letter-spacing:-.02em;">${esc(c.name)}</h1>
+            </div>
+          </div>
+          <div style="min-width:140px;">
+            <div class="progress-meta"><span>Readiness</span><strong>${p}%</strong></div>
+            <div class="progress-track"><div class="progress-fill" style="width:${p}%; background:${col.hex};"></div></div>
+          </div>
+        </div>
+        <div class="tabs">${tabs.map(([id, label]) => `<button class="tab-btn ${ui.tab===id?'active':''}" data-tab="${id}">${label}</button>`).join('')}</div>
+        ${body}`;
+
+      document.getElementById('go-home').onclick = () => { stopTimer(); ui.courseId = null; ui.examMode = false; render(); };
+      root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { stopTimer(); ui.tab = b.dataset.tab; ui.examMode = false; render(); });
+
+      if (ui.tab === 'materials') {
+        root.querySelectorAll('[data-mf]').forEach(b => b.onclick = () => { ui.matFilter = b.dataset.mf; render(); });
+        const mq = document.getElementById('mat-q');
+        mq.oninput = e => { ui.matQ = e.target.value; render(); const el = document.getElementById('mat-q'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); };
+        document.getElementById('c-upload').onclick = openUploadModal;
+        root.querySelectorAll('[data-rev]').forEach(b => b.onclick = () => { const m = c.materials.find(x=>x.id===b.dataset.rev); if (m) { m.reviewed = !m.reviewed; saveState(); render(); } });
+        root.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { c.materials = c.materials.filter(x=>x.id!==b.dataset.del); saveState(); toast('Removed'); render(); });
+        root.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => openPreview(c, b.dataset.pv));
+      } else if (ui.tab === 'solver') {
+        document.getElementById('run-sol').onclick = () => { const v = document.getElementById('sol-in').value.trim(); ui.solverInput = v; if (!v) return toast('Enter a problem first'); ui.solverRes = solveLocal(v, c); render(); };
+        document.getElementById('save-sol').onclick = () => { const v = document.getElementById('sol-in').value.trim(); if (!v) return toast('Enter a problem first'); c.problems.unshift({ id: uid('p'), title: v.slice(0,44), difficulty: 'Exam', mastered: false, prompt: v, hint: '', steps: ui.solverRes ? ui.solverRes.steps : ['Review notes.'], answer: ui.solverRes ? ui.solverRes.head : '—' }); saveState(); toast('Saved to problem bank'); render(); };
+        document.getElementById('np-save').onclick = () => { const t = document.getElementById('np-title').value.trim(), pr = document.getElementById('np-prompt').value.trim(); if (!t||!pr) return toast('Add title & prompt'); c.problems.unshift({ id: uid('p'), title: t, difficulty: document.getElementById('np-diff').value, mastered: false, prompt: pr, hint: '', steps: ['Work step by step using your notes.'], answer: document.getElementById('np-ans').value.trim()||'—' }); saveState(); toast('Problem added'); render(); };
+        root.querySelectorAll('[data-hint]').forEach(b => b.onclick = () => { ui.hints[b.dataset.hint] = !ui.hints[b.dataset.hint]; render(); });
+        root.querySelectorAll('[data-sol]').forEach(b => b.onclick = () => { ui.sols[b.dataset.sol] = !ui.sols[b.dataset.sol]; render(); });
+        root.querySelectorAll('[data-mast]').forEach(b => b.onclick = () => { const x = c.problems.find(p=>p.id===b.dataset.mast); if (x) { x.mastered = !x.mastered; saveState(); render(); } });
+      } else if (ui.tab === 'brainstorm') {
+        const send = txt => { if (!txt.trim()) return; c.chat.push({ role:'user', text: txt.trim() }); c.chat.push({ role:'bot', text: brainstormReply(txt, c) }); saveState(); render(); const bx = document.getElementById('chat-msgs'); if (bx) bx.scrollTop = bx.scrollHeight; };
+        document.getElementById('chat-form').onsubmit = e => { e.preventDefault(); send(document.getElementById('chat-in').value); };
+        root.querySelectorAll('[data-qp]').forEach(b => b.onclick = () => send(b.dataset.qp));
+        document.getElementById('clr-chat').onclick = () => { c.chat = [{ role:'bot', text: `Fresh chat for ${c.name}.` }]; saveState(); render(); };
+        root.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => { c.ideas.unshift({ id: uid('i'), tag: 'Big Idea', text: b.dataset.pin }); saveState(); toast('Pinned to board'); render(); });
+        document.getElementById('ni-add').onclick = () => { const t = document.getElementById('ni-text').value.trim(); if (!t) return; c.ideas.unshift({ id: uid('i'), tag: document.getElementById('ni-tag').value, text: t }); saveState(); toast('Pinned'); render(); };
+        root.querySelectorAll('[data-di]').forEach(b => b.onclick = () => { c.ideas = c.ideas.filter(x=>x.id!==b.dataset.di); saveState(); render(); });
+      } else if (ui.tab === 'exam') {
+        if (ui.examMode) {
+          root.querySelectorAll('[data-exans]').forEach(t => t.oninput = () => ui.examAns[t.dataset.exans] = t.value);
+          root.querySelectorAll('[data-mast]').forEach(b => b.onclick = () => { const x = c.problems.find(p=>p.id===b.dataset.mast); if (x) { x.mastered = !x.mastered; saveState(); render(); } });
+          const sb = document.getElementById('ex-submit'); if (sb) sb.onclick = () => { stopTimer(); ui.examDone = true; toast('Mock graded — review below'); render(); };
+          document.getElementById('ex-exit').onclick = () => { stopTimer(); ui.examMode = false; render(); };
+        } else {
+          drawChart(c);
+          root.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { ui.diff = b.dataset.diff; render(); });
+          root.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { ui.tab = 'solver'; ui.hints[b.dataset.jump] = true; render(); });
+          root.querySelectorAll('[data-start]').forEach(b => b.onclick = () => {
+            stopTimer(); ui.examMode = true; ui.examDone = false; ui.examAns = {}; ui.examSec = Number(b.dataset.start);
+            ui.timer = setInterval(() => {
+              if (ui.examSec > 0 && !ui.examDone) { ui.examSec--; const el = document.getElementById('ex-time'); if (el) el.textContent = fmtTime(ui.examSec); }
+              else stopTimer();
+            }, 1000);
+            render();
+          });
+        }
+      }
+    }
+
+    function openUploadModal() { document.getElementById('upload-modal').classList.add('open'); renderQueue(); }
+    function closeUploadModal() { document.getElementById('upload-modal').classList.remove('open'); }
+    function queueFiles(fl) {
+      const sem = getSem();
+      Array.from(fl).forEach(f => {
+        const item = { id: uid('q'), title: f.name, size: fmtSize(f.size), courseId: guessCourse(f.name, sem), category: guessCat(f.name), content: `Uploaded file: ${f.name} (${fmtSize(f.size)}).`, file: f };
+        if (/\.(txt|md|csv|json)$/i.test(f.name) && f.size < 250000) {
+          const r = new FileReader(); r.onload = e => item.content = String(e.target.result || '').slice(0, 8000); r.readAsText(f);
+        }
+        ui.queue.push(item);
+      });
+      renderQueue();
+    }
+    function renderQueue() {
+      const w = document.getElementById('queue-wrap'), btn = document.getElementById('commit-upload'), sem = getSem();
+      if (!ui.queue.length) { w.style.display = 'none'; btn.disabled = true; return; }
+      w.style.display = 'flex'; btn.disabled = false;
+      w.innerHTML = `<div class="small muted" style="font-weight:700;">AUTO-SORT PREVIEW (${ui.queue.length})</div>` + ui.queue.map(q => `
+        <div class="q-row">
+          <div style="min-width:0; flex:1;"><div style="font-weight:600; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(q.title)}</div><div class="small muted">${esc(q.size)}</div></div>
+          <div class="row">
+            <select class="select" style="width:auto; padding:5px 8px; font-size:12px;" data-qc="${q.id}">${sem.courses.map(c=>`<option value="${c.id}" ${c.id===q.courseId?'selected':''}>${esc(c.code)}</option>`).join('')}</select>
+            <select class="select" style="width:auto; padding:5px 8px; font-size:12px;" data-qcat="${q.id}">${CATS.map(ct=>`<option ${ct===q.category?'selected':''}>${ct}</option>`).join('')}</select>
+            <button class="muted" data-qr="${q.id}">✕</button>
+          </div>
+        </div>`).join('');
+      w.querySelectorAll('[data-qc]').forEach(s => s.onchange = () => { const it = ui.queue.find(x=>x.id===s.dataset.qc); if (it) it.courseId = s.value; });
+      w.querySelectorAll('[data-qcat]').forEach(s => s.onchange = () => { const it = ui.queue.find(x=>x.id===s.dataset.qcat); if (it) it.category = s.value; });
+      w.querySelectorAll('[data-qr]').forEach(b => b.onclick = () => { ui.queue = ui.queue.filter(x=>x.id!==b.dataset.qr); renderQueue(); });
+    }
+    function openCourseModal() { document.getElementById('course-modal').classList.add('open'); }
+    function openPreview(c, id) {
+      const m = c.materials.find(x=>x.id===id); if (!m) return;
+      ui.previewId = id;
+      document.getElementById('pv-cat').textContent = m.category;
+      document.getElementById('pv-title').textContent = m.title;
+      document.getElementById('pv-meta').textContent = `Course ${c.code} · ${m.size} · ${m.date}`;
+      document.getElementById('pv-body').textContent = m.content || 'No preview available.';
+      document.getElementById('pv-toggle').textContent = m.reviewed ? 'Reviewed ✓' : 'Mark reviewed';
+      document.getElementById('preview-modal').classList.add('open');
+    }
+    function renderSearch(q) {
+      const term = q.trim().toLowerCase(), sem = getSem(), hits = [];
+      sem.courses.forEach(c => {
+        if (!term || c.code.toLowerCase().includes(term) || c.name.toLowerCase().includes(term)) hits.push({ type:'Course', title:`${c.code} · ${c.name}`, cid:c.id, tab:'materials' });
+        c.materials.forEach(m => { if (term && m.title.toLowerCase().includes(term)) hits.push({ type:'File', title:m.title, cid:c.id, tab:'materials' }); });
+        c.problems.forEach(p => { if (term && p.title.toLowerCase().includes(term)) hits.push({ type:'Problem', title:p.title, cid:c.id, tab:'solver' }); });
+      });
+      const box = document.getElementById('search-results');
+      box.innerHTML = hits.length ? hits.slice(0,12).map(h => `<button class="q-row" style="width:100%; text-align:left;" data-sc="${h.cid}" data-st="${h.tab}"><span style="font-weight:600; font-size:13px;">${esc(h.title)}</span><span class="tag">${h.type}</span></button>`).join('') : `<div class="muted small" style="text-align:center; padding:24px;">No matches</div>`;
+      box.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { ui.courseId = b.dataset.sc; ui.tab = b.dataset.st; document.getElementById('search-modal').classList.remove('open'); render(); });
+    }
+
+    document.getElementById('btn-home').onclick = () => { stopTimer(); ui.courseId = null; ui.examMode = false; render(); };
+    document.getElementById('semester-select').onchange = e => { stopTimer(); state.activeSemId = e.target.value; ui.courseId = null; saveState(); render(); };
+    document.getElementById('btn-theme').onclick = () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; saveState(); render(); };
+    document.getElementById('btn-upload').onclick = openUploadModal;
+    document.getElementById('close-upload').onclick = closeUploadModal;
+    document.getElementById('cancel-upload').onclick = closeUploadModal;
+    const mdz = document.getElementById('modal-dz'), mfi = document.getElementById('modal-file');
+    mdz.onclick = () => mfi.click();
+    mfi.onchange = e => { if (e.target.files?.length) queueFiles(e.target.files); mfi.value = ''; };
+    mdz.ondragover = e => { e.preventDefault(); mdz.classList.add('drag'); };
+    mdz.ondragleave = () => mdz.classList.remove('drag');
+    mdz.ondrop = e => { e.preventDefault(); mdz.classList.remove('drag'); if (e.dataTransfer.files?.length) queueFiles(e.dataTransfer.files); };
+    document.getElementById('btn-queue-note').onclick = () => {
+      const t = document.getElementById('qn-title').value.trim(); if (!t) return toast('Enter a title');
+      ui.queue.push({ id: uid('q'), title: t, size: 'Note', courseId: guessCourse(t, getSem()), category: document.getElementById('qn-cat').value, content: document.getElementById('qn-body').value.trim() || t });
+      document.getElementById('qn-title').value = ''; document.getElementById('qn-body').value = ''; renderQueue();
+    };
+    document.getElementById('commit-upload').onclick = async () => {
+      const button = document.getElementById('commit-upload');
+      const queued = [...ui.queue], notes = [], failed = []; let n = 0;
+      button.disabled = true; button.textContent = 'Organizing…';
+      try {
+        for (const q of queued) {
+          if (API_AVAILABLE && remoteReady && q.file) {
+            const form = new FormData(); form.append('file', q.file, q.file.name); form.append('category', q.category);
+            try { await apiRequest(`/api/courses/${encodeURIComponent(q.courseId)}/materials/upload`, { method: 'POST', body: form }); n++; }
+            catch (error) { console.error('Upload failed:', error); failed.push(q); }
+          } else notes.push(q);
+        }
+        if (API_AVAILABLE && remoteReady && queued.some(q => q.file && !failed.includes(q))) {
+          state = await apiRequest('/api/workspace');
+        }
+        const sem = getSem(), today = new Date().toLocaleDateString('en-US', { month:'short', day:'2-digit' });
+        notes.forEach(q => { const c = sem.courses.find(x => x.id === q.courseId); if (c) { c.materials.unshift({ id: uid('m'), title: q.title, category: q.category, size: q.size, date: today, reviewed: false, content: q.content, kind: 'note' }); n++; } });
+        ui.queue = failed; saveState(); await persistWorkspace(); closeUploadModal();
+        toast(failed.length ? `Organized ${n} item(s); ${failed.length} need another try.` : `Organized ${n} item(s)`); render();
+      } finally {
+        const activeButton = document.getElementById('commit-upload');
+        if (activeButton) { activeButton.disabled = !ui.queue.length; activeButton.textContent = 'Organize into courses'; }
+      }
+    };
+    document.getElementById('btn-search').onclick = () => { document.getElementById('search-modal').classList.add('open'); renderSearch(''); setTimeout(()=>document.getElementById('search-input').focus(),30); };
+    document.getElementById('close-search').onclick = () => document.getElementById('search-modal').classList.remove('open');
+    document.getElementById('search-input').oninput = e => renderSearch(e.target.value);
+    document.getElementById('btn-settings').onclick = () => document.getElementById('settings-modal').classList.add('open');
+    document.getElementById('close-settings').onclick = () => document.getElementById('settings-modal').classList.remove('open');
+    document.getElementById('btn-create-sem').onclick = () => {
+      const n = document.getElementById('new-sem-name').value.trim(); if (!n) return;
+      const ns = { id: uid('sem'), name: n, courses: [{ id: uid('c'), code:'101', name:'Course 101', color:'blue', examDate:'', materials:[], problems:[], chat:[{role:'bot',text:'Upload material to start!'}], ideas:[] }] };
+      state.semesters.push(ns); state.activeSemId = ns.id; ui.courseId = null; document.getElementById('new-sem-name').value = ''; saveState(); document.getElementById('settings-modal').classList.remove('open'); toast(`Created ${n}`); render();
+    };
+    document.getElementById('btn-export').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'})); a.download = 'folio-backup.json'; a.click(); toast('Exported JSON'); };
+    document.getElementById('input-import').onchange = e => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = ev => { try { const p = JSON.parse(String(ev.target.result)); if (p?.semesters) { state = p; ui.courseId = null; saveState(); document.getElementById('settings-modal').classList.remove('open'); toast('Imported backup'); render(); } } catch { toast('Invalid JSON'); } }; r.readAsText(f); };
+    document.getElementById('btn-reset').onclick = () => { state = defaultData(); ui.courseId = null; saveState(); document.getElementById('settings-modal').classList.remove('open'); toast('Sample restored'); render(); };
+    document.getElementById('close-course').onclick = () => document.getElementById('course-modal').classList.remove('open');
+    document.getElementById('cancel-course').onclick = () => document.getElementById('course-modal').classList.remove('open');
+    document.getElementById('save-course').onclick = () => {
+      const code = document.getElementById('nc-code').value.trim(), name = document.getElementById('nc-name').value.trim(); if (!code||!name) return toast('Enter code & name');
+      getSem().courses.push({ id: uid('c'), code, name, color: document.getElementById('nc-color').value, examDate: document.getElementById('nc-exam').value.trim(), materials:[], problems:[], chat:[{role:'bot',text:`Ready for Course ${code}!`}], ideas:[] });
+      document.getElementById('nc-code').value = ''; document.getElementById('nc-name').value = ''; document.getElementById('nc-exam').value = ''; saveState(); document.getElementById('course-modal').classList.remove('open'); toast(`Added ${code}`); render();
+    };
+    document.getElementById('close-preview').onclick = () => document.getElementById('preview-modal').classList.remove('open');
+    document.getElementById('pv-toggle').onclick = () => { const c = getCourse(); if (!c) return; const m = c.materials.find(x=>x.id===ui.previewId); if (!m) return; m.reviewed = !m.reviewed; saveState(); openPreview(c, m.id); render(); };
+    document.getElementById('pv-brainstorm').onclick = () => { const c = getCourse(); if (!c) return; const m = c.materials.find(x=>x.id===ui.previewId); document.getElementById('preview-modal').classList.remove('open'); ui.tab = 'brainstorm'; if (m) { c.chat.push({role:'user',text:`Key ideas in ${m.title}`}); c.chat.push({role:'bot',text:brainstormReply(m.title, c)}); saveState(); } render(); };
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open')); });
+
+    render();
+    hydrateWorkspace();
+  </script>
+</body>
+</html>
