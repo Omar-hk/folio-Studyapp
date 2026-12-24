@@ -13,7 +13,7 @@ process.env.UPLOAD_DIR = path.join(tmpdir(), `folio-ai-upload-${randomUUID()}`);
 process.env.AI_PROVIDER = 'auto';
 process.env.GEMINI_API_KEY = 'test-gemini-key';
 process.env.GEMINI_BASE_URL = `http://127.0.0.1:${mockPort}/gemini`;
-process.env.GEMINI_MODEL = 'gemini-3.8-flash';
+delete process.env.GEMINI_MODEL;
 process.env.AI_API_KEY = 'test-openai-key';
 process.env.AI_API_URL = `http://127.0.0.1:${mockPort}/openai/v1`;
 process.env.AI_MODEL = 'gpt-4o-mini';
@@ -45,7 +45,7 @@ test.before(async () => {
       res.end(JSON.stringify({
         id: 'int_1',
         status: 'completed',
-        model: 'gemini-3.8-flash',
+        model: 'gemini-3.5-flash-lite',
         steps: [{
           type: 'model_output',
           content: [{ type: 'text', text: 'ANSWER: 3x^2\nSTEPS:\n1. Apply the power rule d/dx(x^n) = n*x^(n-1).\n2. Substitute n = 3 to get 3x^2.' }]
@@ -117,7 +117,7 @@ test('access gate protects API while leaving health check public', async () => {
   const statusJson = (await status.json()).data;
   assert.equal(statusJson.configured, true);
   assert.equal(statusJson.activeProvider, 'gemini');
-  assert.equal(statusJson.model, 'gemini-3.8-flash');
+  assert.equal(statusJson.model, 'gemini-3.5-flash-lite');
   assert.equal(JSON.stringify(statusJson).includes('test-gemini-key'), false);
   assert.equal(JSON.stringify(statusJson).includes('test-openai-key'), false);
 

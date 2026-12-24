@@ -18,24 +18,64 @@ Folio solves questions in this order:
 1. **Exact math evaluation (offline, instant)** — safe recursive-descent parser (no `eval`/`Function`) supporting `+ - * / ^`, parentheses, implicit multiplication (`2(3+4)`, `3pi`), unary minus precedence (`-2^2 = -4`), scientific notation, Unicode operators (`× ÷ − π √`), constants (`pi`, `e`), and functions (`sqrt`, `abs`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `log`, `ln`, `exp`, `floor`, `ceil`, `round`; trig in radians). Invalid math such as division by zero or unbalanced parentheses returns a clear error instead of guessing.
 2. **Verified course walkthrough (offline)** — strict match against problems saved in the current course's problem bank. Common words like `"find"`, `"rule"`, or `"equation"` will never hijack unrelated questions.
 3. **Live AI provider (backend-only; keys never reach the browser)** — controlled by `AI_PROVIDER` (`auto`, `gemini`, `openai`, `open-instinct`, `none`):
-   - **Google Gemini API (recommended):** set `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`, default `gemini-3.8-flash`). Uses `POST /v1beta/interactions` with `store: false`.
+   - **Google Gemini API (recommended — cheapest & free tier available):** set `GEMINI_API_KEY` from https://aistudio.google.com/apikey (default `GEMINI_MODEL=gemini-3.5-flash-lite` — \$0.30/1M input and \$2.50/1M output tokens, fastest Gemini model; switch to `gemini-3.8-flash` or `gemini-4-hydrogen` if you want heavier reasoning). Uses `POST /v1beta/interactions` with `store: false`.
    - **OpenAI-compatible API:** set `AI_API_KEY` (and optionally `AI_API_URL`, default `https://api.openai.com/v1`, and `AI_MODEL`, default `gpt-4o-mini`). Works with OpenAI, Groq, OpenRouter, Together, or local Ollama.
    - **Open Instinct (optional):** set `INSTINCT_FOLIO_ENABLED=true`, `INSTINCT_FOLIO_URL`, and `INSTINCT_FOLIO_TOKEN` pointing to a dedicated, isolated study-agent instance.
 4. **Honest local fallback** — if no provider is configured or the upstream request fails, Folio clearly reports that instead of inventing an unverified answer.
 
 ## Deploy online
 
-Folio includes a production `Dockerfile`, `.dockerignore`, and `render.yaml` blueprint.
+Folio includes a production `Dockerfile`, `docker-entrypoint.sh` (fixes persistent volume permissions automatically), `.dockerignore`, `railway.json`, `fly.toml`, and `render.yaml`.
 
-### Option A: Render (fastest with persistent SQLite disk)
+### Option A: Railway (recommended — free tier with persistent SQLite volume)
 
 1. Push this repo to GitHub.
-2. On Render, choose **New → Blueprint** and select this repository.
-3. Render reads `render.yaml`, provisions a persistent `/data` disk, auto-generates `FOLIO_ACCESS_TOKEN`, and checks `/api/health`.
-4. Add your `GEMINI_API_KEY` (or `AI_API_KEY` / `AI_API_URL` / `AI_MODEL`) in Render's Environment settings.
-5. Open your live HTTPS URL and unlock it with the generated `FOLIO_ACCESS_TOKEN`.
+2. In Railway, click **New Project → Deploy from GitHub repo** and select this repository (`railway.json` configures the `Dockerfile` build and `/api/health` check automatically).
+3. Add a **Volume** mounted at `/data` (keeps SQLite and uploaded files persistent across deploys and sleep/wake cycles).
+4. Set environment variables in Railway:
+   - `NODE_ENV=production`
+   - `HOST=0.0.0.0`
+   - `DATA_DIR=/data`
+   - `TRUST_PROXY=true`
+   - `AI_PROVIDER=auto`
+   - `GEMINI_MODEL=gemini-3.5-flash-lite`
+   - `GEMINI_API_KEY=<your key from Google AI Studio>`
+   - `FOLIO_ACCESS_TOKEN=<a strong random passcode>`
+5. Under **Settings → Networking**, click **Generate Domain** and unlock Folio with `FOLIO_ACCESS_TOKEN`.
 
-### Option B: Any Docker host (Railway, Fly.io, VPS)
+### Option B: Fly.io (cheapest always-on SQLite host)
+
+Fly.io's \$5/month free usage allowance (card verification required) covers a 256 MB always-on Node.js machine plus a 1 GB persistent volume for SQLite & uploads (~\$2.34/month → **\$0 out-of-pocket**, no cold starts).
+
+1. Install Fly CLI (Windows PowerShell):
+   ```powershell
+   pwsh -Command "iwr https://fly.io/install.ps1 -useb | iex"
+   ```
+2. Sign in:
+   ```powershell
+   fly auth login
+   ```
+3. Pick a unique app name inside `fly.toml`, create the app and persistent volume:
+   ```powershell
+   fly launch --no-deploy --copy-config
+   fly volumes create folio_data --size 1 --region fra
+   ```
+4. Set secrets (never committed to git) and deploy:
+   ```powershell
+   fly secrets set GEMINI_API_KEY="your-key-from-aistudio" FOLIO_ACCESS_TOKEN="choose-a-strong-passcode"
+   fly deploy
+   ```
+5. Open your HTTPS URL from `fly open` and unlock Folio with `FOLIO_ACCESS_TOKEN`.
+
+### Option B: Render (paid persistent disk, \$7+/mo)
+
+Render's free web service has an ephemeral filesystem (SQLite resets on restart), so use this only if you want a paid Starter plan with a persistent disk:
+
+1. Push this repo to GitHub.
+2. On Render, choose **New → Blueprint** and select this repository (`render.yaml`).
+3. Add your `GEMINI_API_KEY` in Render's Environment settings (`FOLIO_ACCESS_TOKEN` is auto-generated).
+
+### Option C: Any Docker host (Railway, VPS)
 
 ```bash
 docker build -t folio .

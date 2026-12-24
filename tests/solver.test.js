@@ -84,6 +84,12 @@ test('parseStructuredSolverReply parses structured and freeform outputs within D
   assert.equal(inline.answer, '42');
   assert.deepEqual(inline.steps, ['Multiply 6 and 7.', 'Verify.']);
 
+  const stepsFirst = parseStructuredSolverReply('STEPS:\n1. Differentiate x^3 -> 3x^2.\n2. Differentiate 5x^2 -> 10x.\nANSWER: 3x^2 + 10x');
+  assert.deepEqual(stepsFirst, {
+    answer: '3x^2 + 10x',
+    steps: ['Differentiate x^3 -> 3x^2.', 'Differentiate 5x^2 -> 10x.']
+  });
+
   const oversized = parseStructuredSolverReply(`ANSWER: ${'a'.repeat(5000)}\nSTEPS:\n1. ${'b'.repeat(1500)}`);
   assert.ok(oversized.answer.length <= 4000);
   assert.ok(oversized.steps[0].length <= 1000);

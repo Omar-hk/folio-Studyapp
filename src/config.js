@@ -40,7 +40,7 @@ export const config = Object.freeze({
     timeoutMs: Math.min(60_000, positiveInt(process.env.AI_TIMEOUT_MS, 25_000)),
     gemini: Object.freeze({
       apiKey: geminiKey,
-      model: (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim(),
+      model: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
       baseUrl: optionalUrl(geminiBaseRaw || (geminiKey ? 'https://generativelanguage.googleapis.com' : null), 'GEMINI_BASE_URL')
     }),
     openai: Object.freeze({
