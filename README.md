@@ -1,5 +1,7 @@
 # Folio Study Hub
 
+**Live:** https://folio-study-hub-production.up.railway.app/ *(hosted on Railway; protected by `FOLIO_ACCESS_TOKEN`, health check at `/api/health`)*
+
 Folio is a dependency-free Node.js study app backed by SQLite. It stores semesters, courses, material metadata, uploaded files, problem banks, brainstorm threads, ideas, and exam attempts. By default, the database and uploads live in your local application-data folder; set `DATA_DIR` if you prefer a specific location. The UI can also run offline in the browser when opened without a server.
 
 ## Run locally
@@ -67,7 +69,7 @@ Fly.io's \$5/month free usage allowance (card verification required) covers a 25
    ```
 5. Open your HTTPS URL from `fly open` and unlock Folio with `FOLIO_ACCESS_TOKEN`.
 
-### Option B: Render (paid persistent disk, \$7+/mo)
+### Option C: Render (paid persistent disk, \$7+/mo)
 
 Render's free web service has an ephemeral filesystem (SQLite resets on restart), so use this only if you want a paid Starter plan with a persistent disk:
 
@@ -75,7 +77,7 @@ Render's free web service has an ephemeral filesystem (SQLite resets on restart)
 2. On Render, choose **New → Blueprint** and select this repository (`render.yaml`).
 3. Add your `GEMINI_API_KEY` in Render's Environment settings (`FOLIO_ACCESS_TOKEN` is auto-generated).
 
-### Option C: Any Docker host (Railway, VPS)
+### Option D: Any Docker host (Railway, VPS)
 
 ```bash
 docker build -t folio .
