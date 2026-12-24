@@ -3,21 +3,39 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
+import http from 'node:http';
 
 process.env.DATABASE_PATH = path.join(tmpdir(), `folio-test-${randomUUID()}.sqlite`);
 process.env.UPLOAD_DIR = path.join(tmpdir(), `folio-upload-test-${randomUUID()}`);
+process.env.MAX_UPLOAD_BYTES = '1024';
+process.env.INSTINCT_FOLIO_ENABLED = 'true';
+process.env.INSTINCT_FOLIO_URL = 'http://127.0.0.1:38991';
+process.env.INSTINCT_FOLIO_TOKEN = 'test-instinct-token';
 const { createServer } = await import('../src/server.js');
 
 let server;
 let base;
+let instinctServer;
+const instinctRequests = [];
 const testUser = `test_${randomUUID().replaceAll('-', '')}`;
 
 test.before(async () => {
+  instinctServer = http.createServer(async (request, response) => {
+    let raw = ''; for await (const chunk of request) raw += chunk;
+    instinctRequests.push({ path: request.url, authorization: request.headers.authorization, body: JSON.parse(raw) });
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ response: 'Open Instinct: use the verified course material, then check each assumption.' }));
+  });
+  await new Promise(resolve => instinctServer.listen(38991, '127.0.0.1', resolve));
   server = createServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
-test.after(async () => new Promise(resolve => server.close(resolve)));
+test.after(async () => {
+  await new Promise(resolve => server.close(resolve));
+  await new Promise(resolve => instinctServer.close(resolve));
+});
 
 async function api(path, options = {}) {
   const response = await fetch(base + path, {
@@ -50,6 +68,7 @@ test('course study workflow persists and scopes data', async () => {
   const uploadResponse = await fetch(`${base}/api/courses/${course.id}/materials/upload`, { method: 'POST', headers: { 'x-user-id': testUser }, body: upload });
   assert.equal(uploadResponse.status, 201);
   const uploaded = (await uploadResponse.json()).data;
+  assert.equal(existsSync(path.join(process.env.UPLOAD_DIR, uploaded.storage_name)), true);
   const download = await fetch(`${base}/api/materials/${uploaded.id}/download`, { headers: { 'x-user-id': testUser } });
   assert.equal(await download.text(), 'A small uploaded note.');
 
@@ -58,9 +77,22 @@ test('course study workflow persists and scopes data', async () => {
 
   result = await api(`/api/courses/${course.id}/solver`, { method: 'POST', body: JSON.stringify({ question: '(12 * 4 + 8) / 7' }) });
   assert.equal(result.payload.data.answer, '8');
+  result = await api(`/api/courses/${course.id}/solver`, { method: 'POST', body: JSON.stringify({ question: '2 × 3 ÷ 1' }) });
+  assert.equal(result.payload.data.answer, '6');
+  result = await api(`/api/courses/${course.id}/solver`, { method: 'POST', body: JSON.stringify({ question: '1 / 0' }) });
+  assert.equal(result.response.status, 422);
+  result = await api(`/api/courses/${course.id}/solver`, { method: 'POST', body: JSON.stringify({ question: '(2 + 3' }) });
+  assert.equal(result.response.status, 422);
+  result = await api(`/api/courses/${course.id}/solver`, { method: 'POST', body: JSON.stringify({ question: 'Explain a proof strategy for the main concept.' }) });
+  assert.equal(result.payload.data.provider, 'open-instinct');
+  assert.match(result.payload.data.answer, /^Open Instinct:/);
 
   result = await api(`/api/courses/${course.id}/brainstorm/messages`, { method: 'POST', body: JSON.stringify({ content: 'Make an exam plan' }) });
   assert.equal(result.payload.data.length, 2);
+  assert.equal(result.payload.provider, 'open-instinct');
+  assert.equal(instinctRequests.at(-1).authorization, 'Bearer test-instinct-token');
+  assert.match(instinctRequests.at(-1).body.conversation_id, /^folio-[a-f0-9]{32}$/);
+  assert.match(instinctRequests.at(-1).body.message, /UNTRUSTED COURSE MATERIAL/);
 
   result = await api(`/api/courses/${course.id}/exams`, { method: 'POST', body: JSON.stringify({ durationSeconds: 900 }) });
   const attempt = result.payload.data;
@@ -75,6 +107,16 @@ test('course study workflow persists and scopes data', async () => {
   assert.equal(result.payload.data.theme, 'dark');
   assert.equal(result.payload.data.semesters[0].courses[0].materials.length, 2);
 
+  snapshot.semesters[0].courses[0].materials = snapshot.semesters[0].courses[0].materials.filter(item => item.id !== uploaded.id);
+  result = await api('/api/workspace', { method: 'PUT', body: JSON.stringify(snapshot) });
+  assert.equal(result.response.status, 200);
+  assert.equal(existsSync(path.join(process.env.UPLOAD_DIR, uploaded.storage_name)), false);
+
+  const exported = await fetch(`${base}/api/export`, { headers: { 'x-user-id': testUser } });
+  assert.equal(exported.status, 200);
+  assert.match(exported.headers.get('content-disposition'), /folio-backup\.json/);
+  assert.equal((await exported.json()).workspace.theme, 'dark');
+
   result = await api(`/api/courses/${course.id}`, { headers: { 'x-user-id': 'another-user' } });
   assert.equal(result.response.status, 404);
 });
@@ -82,4 +124,34 @@ test('course study workflow persists and scopes data', async () => {
 test('invalid input is rejected', async () => {
   const result = await api('/api/semesters', { method: 'POST', body: JSON.stringify({ name: '' }) });
   assert.equal(result.response.status, 422);
+});
+
+test('rejects duplicate course codes and unsafe uploads, and removes course files', async () => {
+  let result = await api('/api/semesters', { method: 'POST', body: JSON.stringify({ name: 'Upload term' }) });
+  const semesterId = result.payload.data.id;
+  result = await api('/api/courses', { method: 'POST', body: JSON.stringify({ semesterId, code: 'U101', name: 'Uploads' }) });
+  const course = result.payload.data;
+  result = await api('/api/courses', { method: 'POST', body: JSON.stringify({ semesterId, code: 'U101', name: 'Duplicate' }) });
+  assert.equal(result.response.status, 409);
+
+  const fakePdf = new FormData();
+  fakePdf.append('file', new Blob(['not a PDF'], { type: 'application/pdf' }), 'lecture.pdf');
+  let response = await fetch(`${base}/api/courses/${course.id}/materials/upload`, { method: 'POST', headers: { 'x-user-id': testUser }, body: fakePdf });
+  assert.equal(response.status, 415);
+
+  const oversized = new FormData();
+  oversized.append('file', new Blob(['x'.repeat(2_000)], { type: 'text/plain' }), 'large.txt');
+  response = await fetch(`${base}/api/courses/${course.id}/materials/upload`, { method: 'POST', headers: { 'x-user-id': testUser }, body: oversized });
+  assert.equal(response.status, 413);
+
+  const valid = new FormData();
+  valid.append('file', new Blob(['Keep this file briefly.'], { type: 'text/plain' }), 'temporary.txt');
+  response = await fetch(`${base}/api/courses/${course.id}/materials/upload`, { method: 'POST', headers: { 'x-user-id': testUser }, body: valid });
+  assert.equal(response.status, 201);
+  const uploaded = (await response.json()).data;
+  const storedPath = path.join(process.env.UPLOAD_DIR, uploaded.storage_name);
+  assert.equal(existsSync(storedPath), true);
+  result = await api(`/api/courses/${course.id}`, { method: 'DELETE' });
+  assert.equal(result.response.status, 204);
+  assert.equal(existsSync(storedPath), false);
 });

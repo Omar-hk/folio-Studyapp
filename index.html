@@ -922,14 +922,34 @@
         root.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { c.materials = c.materials.filter(x=>x.id!==b.dataset.del); saveState(); toast('Removed'); render(); });
         root.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => openPreview(c, b.dataset.pv));
       } else if (ui.tab === 'solver') {
-        document.getElementById('run-sol').onclick = () => { const v = document.getElementById('sol-in').value.trim(); ui.solverInput = v; if (!v) return toast('Enter a problem first'); ui.solverRes = solveLocal(v, c); render(); };
+        document.getElementById('run-sol').onclick = async () => {
+          const v = document.getElementById('sol-in').value.trim(); ui.solverInput = v; if (!v) return toast('Enter a problem first');
+          if (API_AVAILABLE && remoteReady) {
+            try {
+              const result = await apiRequest(`/api/courses/${encodeURIComponent(c.id)}/solver`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ question:v }) });
+              ui.solverRes = { kind: result.kind, head: result.answer, steps: result.steps || [] };
+            } catch (error) { console.error('Solver request failed:', error); ui.solverRes = solveLocal(v, c); toast('Using the offline solver.'); }
+          } else ui.solverRes = solveLocal(v, c);
+          render();
+        };
         document.getElementById('save-sol').onclick = () => { const v = document.getElementById('sol-in').value.trim(); if (!v) return toast('Enter a problem first'); c.problems.unshift({ id: uid('p'), title: v.slice(0,44), difficulty: 'Exam', mastered: false, prompt: v, hint: '', steps: ui.solverRes ? ui.solverRes.steps : ['Review notes.'], answer: ui.solverRes ? ui.solverRes.head : '—' }); saveState(); toast('Saved to problem bank'); render(); };
         document.getElementById('np-save').onclick = () => { const t = document.getElementById('np-title').value.trim(), pr = document.getElementById('np-prompt').value.trim(); if (!t||!pr) return toast('Add title & prompt'); c.problems.unshift({ id: uid('p'), title: t, difficulty: document.getElementById('np-diff').value, mastered: false, prompt: pr, hint: '', steps: ['Work step by step using your notes.'], answer: document.getElementById('np-ans').value.trim()||'—' }); saveState(); toast('Problem added'); render(); };
         root.querySelectorAll('[data-hint]').forEach(b => b.onclick = () => { ui.hints[b.dataset.hint] = !ui.hints[b.dataset.hint]; render(); });
         root.querySelectorAll('[data-sol]').forEach(b => b.onclick = () => { ui.sols[b.dataset.sol] = !ui.sols[b.dataset.sol]; render(); });
         root.querySelectorAll('[data-mast]').forEach(b => b.onclick = () => { const x = c.problems.find(p=>p.id===b.dataset.mast); if (x) { x.mastered = !x.mastered; saveState(); render(); } });
       } else if (ui.tab === 'brainstorm') {
-        const send = txt => { if (!txt.trim()) return; c.chat.push({ role:'user', text: txt.trim() }); c.chat.push({ role:'bot', text: brainstormReply(txt, c) }); saveState(); render(); const bx = document.getElementById('chat-msgs'); if (bx) bx.scrollTop = bx.scrollHeight; };
+        const send = async txt => {
+          const question = txt.trim(); if (!question) return;
+          c.chat.push({ role:'user', text: question }); render();
+          let answer = null;
+          if (API_AVAILABLE && remoteReady) {
+            try {
+              const messages = await apiRequest(`/api/courses/${encodeURIComponent(c.id)}/brainstorm/messages`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ content:question }) });
+              answer = messages?.find(message => message.role === 'assistant')?.content || null;
+            } catch (error) { console.error('Brainstorm request failed:', error); toast('Using offline brainstorming.'); }
+          }
+          c.chat.push({ role:'bot', text: answer || brainstormReply(question, c) }); saveState(); render(); const bx = document.getElementById('chat-msgs'); if (bx) bx.scrollTop = bx.scrollHeight;
+        };
         document.getElementById('chat-form').onsubmit = e => { e.preventDefault(); send(document.getElementById('chat-in').value); };
         root.querySelectorAll('[data-qp]').forEach(b => b.onclick = () => send(b.dataset.qp));
         document.getElementById('clr-chat').onclick = () => { c.chat = [{ role:'bot', text: `Fresh chat for ${c.name}.` }]; saveState(); render(); };
