@@ -354,6 +354,19 @@
     </div>
   </div>
 
+  <!-- Access Passcode Modal (shown only when FOLIO_ACCESS_TOKEN is configured) -->
+  <div id="auth-modal" class="modal-backdrop">
+    <div class="modal" style="max-width:380px;">
+      <div class="modal-head"><strong>Unlock folio</strong></div>
+      <form id="auth-form" class="modal-body">
+        <div class="small muted">This online workspace is protected by an access passcode.</div>
+        <input id="auth-token" class="input" type="password" autocomplete="current-password" placeholder="Enter passcode" required />
+        <div id="auth-error" class="small" style="color:var(--rose); display:none;"></div>
+        <button id="auth-submit" type="submit" class="btn-primary" style="justify-content:center;">Unlock</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Preview Modal -->
   <div id="preview-modal" class="modal-backdrop">
     <div class="modal">
@@ -485,7 +498,11 @@
       const response = await fetch(path, options);
       if (response.status === 204) return null;
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || 'Could not save your changes');
+      if (!response.ok) {
+        const err = new Error(payload.error || 'Could not save your changes');
+        err.status = response.status;
+        throw err;
+      }
       return payload.data;
     }
     function saveLocalState() {
@@ -511,9 +528,27 @@
       clearTimeout(remoteSaveTimer);
       remoteSaveTimer = setTimeout(persistWorkspace, 350);
     }
+    function openAuthModal(message = '') {
+      const modal = document.getElementById('auth-modal');
+      const err = document.getElementById('auth-error');
+      if (message) { err.textContent = message; err.style.display = 'block'; }
+      else { err.style.display = 'none'; err.textContent = ''; }
+      modal.classList.add('open');
+      setTimeout(() => document.getElementById('auth-token').focus(), 30);
+    }
+    async function loadAIStatus() {
+      if (!API_AVAILABLE || !remoteReady) return;
+      try { ui.aiStatus = await apiRequest('/api/integrations/ai'); } catch { ui.aiStatus = null; }
+    }
     async function hydrateWorkspace() {
       if (!API_AVAILABLE) return;
       try {
+        const auth = await apiRequest('/api/auth/status').catch(() => ({ authRequired: false, authenticated: true }));
+        if (auth.authRequired && !auth.authenticated) {
+          remoteReady = false;
+          openAuthModal();
+          return;
+        }
         const remote = await apiRequest('/api/workspace');
         remoteReady = true;
         if (Array.isArray(remote.semesters) && remote.semesters.length) {
@@ -522,8 +557,10 @@
         } else {
           await persistWorkspace();
         }
+        await loadAIStatus();
         render();
       } catch (error) {
+        if (error.status === 401) { openAuthModal('Session expired. Please sign in again.'); return; }
         console.error('Folio backend unavailable:', error);
         toast('Working offline — changes stay on this device until the server is available.');
       }
@@ -532,7 +569,7 @@
     let state = loadState();
     let ui = {
       courseId: null, tab: 'materials', matFilter: 'All', matQ: '',
-      hints: {}, sols: {}, solverInput: '', solverRes: null,
+      hints: {}, sols: {}, solverInput: '', solverRes: null, solverError: null, solverLoading: false, aiStatus: null,
       queue: [], examMode: false, examSec: 900, timer: null, examAns: {}, examDone: false,
       diff: 'All', previewId: null
     };
@@ -575,30 +612,149 @@
       return ui.courseId || (sem.courses[0] && sem.courses[0].id);
     }
 
+    // Safe recursive-descent math parser (mirrors src/solver.js; zero eval/Function, CSP-safe).
+    class LocalMathError extends Error { constructor(msg) { super(msg); } }
+    const LOCAL_SNAP_ZERO = v => (Math.abs(v) < 1e-12 ? 0 : v);
+    const LOCAL_MATH_CONSTS = { pi: Math.PI, e: Math.E };
+    const LOCAL_MATH_FUNCS = {
+      sqrt: x => { if (x < 0) throw new LocalMathError('Square root of a negative number is not real'); return Math.sqrt(x); },
+      abs: x => Math.abs(x),
+      sin: x => LOCAL_SNAP_ZERO(Math.sin(x)),
+      cos: x => LOCAL_SNAP_ZERO(Math.cos(x)),
+      tan: x => LOCAL_SNAP_ZERO(Math.tan(x)),
+      asin: x => { if (x < -1 || x > 1) throw new LocalMathError('asin input must be between -1 and 1'); return Math.asin(x); },
+      acos: x => { if (x < -1 || x > 1) throw new LocalMathError('acos input must be between -1 and 1'); return Math.acos(x); },
+      atan: x => Math.atan(x),
+      log: x => { if (x <= 0) throw new LocalMathError('Logarithm requires a positive number'); return Math.log10(x); },
+      ln: x => { if (x <= 0) throw new LocalMathError('Natural logarithm requires a positive number'); return Math.log(x); },
+      exp: x => Math.exp(x),
+      floor: x => Math.floor(x),
+      ceil: x => Math.ceil(x),
+      round: x => Math.round(x)
+    };
+    const LOCAL_STOP_WORDS = new Set([
+      'about','after','again','against','also','always','answer','being','below','between',
+      'both','calculate','check','compute','could','define','derive','describe','determine',
+      'does','down','each','equation','evaluate','example','explain','find','first','form',
+      'formula','from','function','give','have','help','here','into','just','know','like',
+      'make','many','method','more','most','much','need','next','only','other','over',
+      'part','problem','prove','question','result','rule','same','should','show','simple',
+      'solution','solve','some','step','steps','such','tell','than','that','their','them',
+      'then','there','these','they','this','through','time','under','using','value','very',
+      'what','when','where','which','while','with','without','work','would','write','your'
+    ]);
     function evalMath(expr) {
-      const clean = expr.replace(/×/g,'*').replace(/÷/g,'/').replace(/\^/g,'**')
-        .replace(/sqrt\(/gi,'Math.sqrt(').replace(/abs\(/gi,'Math.abs(')
-        .replace(/sin\(/gi,'Math.sin(').replace(/cos\(/gi,'Math.cos(')
-        .replace(/log\(/gi,'Math.log10(').replace(/ln\(/gi,'Math.log(')
-        .replace(/pi/gi,'Math.PI').replace(/\be\b/g,'Math.E');
-      if (!/^[0-9+\-*/().\sMathsqrabcoletgPIE,]+$/.test(clean)) return null;
-      try {
-        const v = Function(`"use strict"; return (${clean});`)();
-        return typeof v === 'number' && isFinite(v) ? v : null;
-      } catch (e) { return null; }
+      let s = String(expr || '').trim().replace(/^(?:what\s+is|calculate|compute|evaluate|simplify|solve)\s+/i, '').replace(/\?+$/, '').trim();
+      if (!s) return null;
+      s = s.replace(/×|·/g, '*').replace(/÷/g, '/').replace(/[−–—]/g, '-').replace(/π/g, 'pi').replace(/√\s*\(/g, 'sqrt(').replace(/√\s*(\d+(?:\.\d+)?)/g, 'sqrt($1)').replace(/\s+/g, '');
+      if (!s || s.length > 500) return null;
+      const tokens = []; let pos = 0;
+      while (pos < s.length) {
+        const ch = s[pos];
+        if ((ch >= '0' && ch <= '9') || ch === '.') {
+          const m = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(s.slice(pos));
+          if (!m) return null;
+          tokens.push({ type: 'num', value: Number(m[0]) }); pos += m[0].length; continue;
+        }
+        if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
+          const m = /^[a-zA-Z]+/.exec(s.slice(pos)); const id = m[0].toLowerCase();
+          if (Object.prototype.hasOwnProperty.call(LOCAL_MATH_FUNCS, id)) tokens.push({ type: 'func', value: id });
+          else if (Object.prototype.hasOwnProperty.call(LOCAL_MATH_CONSTS, id)) tokens.push({ type: 'const', value: id });
+          else return null;
+          pos += m[0].length; continue;
+        }
+        if ('+-*/^()'.includes(ch)) { tokens.push({ type: ch === '(' ? 'lparen' : ch === ')' ? 'rparen' : 'op', value: ch }); pos++; continue; }
+        return null;
+      }
+      if (!tokens.length) return null;
+      let i = 0;
+      const peek = () => tokens[i];
+      const next = () => tokens[i++];
+      const canEnd = t => t && (t.type === 'rparen' || t.type === 'num' || t.type === 'const');
+      const impNext = t => t && (t.type === 'lparen' || t.type === 'func' || t.type === 'const' || t.type === 'num');
+      const primary = () => {
+        const t = next(); if (!t) throw new LocalMathError('Invalid arithmetic expression');
+        if (t.type === 'num') return t.value;
+        if (t.type === 'const') return LOCAL_MATH_CONSTS[t.value];
+        if (t.type === 'func') {
+          const op = next(); if (!op || op.type !== 'lparen') throw new LocalMathError(`Expected "(" after ${t.value}`);
+          const a = expression(); const cl = next(); if (!cl || cl.type !== 'rparen') throw new LocalMathError('Unbalanced parentheses');
+          return LOCAL_MATH_FUNCS[t.value](a);
+        }
+        if (t.type === 'lparen') {
+          const v = expression(); const cl = next(); if (!cl || cl.type !== 'rparen') throw new LocalMathError('Unbalanced parentheses');
+          return v;
+        }
+        throw new LocalMathError('Invalid arithmetic expression');
+      };
+      const power = () => { let v = primary(); if (peek()?.type === 'op' && peek().value === '^') { next(); v = v ** unary(); } return v; };
+      const unary = () => { const t = peek(); if (t?.type === 'op' && (t.value === '+' || t.value === '-')) { next(); const o = unary(); return t.value === '-' ? -o : o; } return power(); };
+      const term = () => {
+        let v = unary();
+        while (i < tokens.length) {
+          const t = peek();
+          if (t.type === 'op' && (t.value === '*' || t.value === '/')) { next(); const r = unary(); if (t.value === '/' && r === 0) throw new LocalMathError('Division by zero'); v = t.value === '*' ? v * r : v / r; }
+          else if (canEnd(tokens[i - 1]) && impNext(t)) v *= unary();
+          else break;
+        }
+        return v;
+      };
+      const expression = () => { let v = term(); while (peek()?.type === 'op' && (peek().value === '+' || peek().value === '-')) { const op = next().value; v = op === '+' ? v + term() : v - term(); } return v; };
+      const v = expression();
+      if (i !== tokens.length) throw new LocalMathError(tokens[i].type === 'rparen' ? 'Unbalanced parentheses' : 'Invalid arithmetic expression');
+      if (!Number.isFinite(v)) throw new LocalMathError('Result is not a finite number');
+      if (v === 0 || Object.is(v, -0)) return 0;
+      return Math.abs(v) >= 1e-10 ? Number(v.toFixed(10)) : Number(v.toPrecision(10));
+    }
+    function normMatchText(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+    function sigTokens(s) {
+      const seen = new Set(), out = [];
+      for (const tok of normMatchText(s).split(' ').filter(Boolean)) {
+        if (LOCAL_STOP_WORDS.has(tok) || (tok.length < 3 && !/^\d+$/.test(tok)) || seen.has(tok)) continue;
+        seen.add(tok); out.push(tok);
+      }
+      return out;
+    }
+    function matchCourseProblemLocal(question, problems) {
+      const qRaw = String(question || '').trim().toLowerCase(), qNorm = normMatchText(question);
+      if (!qNorm) return null;
+      for (const p of problems) {
+        const tRaw = String(p.title || '').trim().toLowerCase(), pRaw = String(p.prompt || '').trim().toLowerCase();
+        const tNorm = normMatchText(p.title), pNorm = normMatchText(p.prompt);
+        if (qRaw === tRaw || qRaw === pRaw || qNorm === tNorm || qNorm === pNorm) return p;
+        if (tNorm.length >= 12 && qNorm.includes(tNorm)) return p;
+        if (pNorm.length >= 16 && qNorm.includes(pNorm)) return p;
+      }
+      const qTok = sigTokens(question); if (qTok.length < 2) return null;
+      let best = null, bestScore = 0, bestHits = 0;
+      for (const p of problems) {
+        const pSet = new Set(sigTokens(`${p.title} ${p.prompt}`)); if (!pSet.size) continue;
+        const hits = qTok.filter(t => pSet.has(t)).length;
+        const qCov = hits / qTok.length, pCov = hits / pSet.size;
+        if (hits >= 2 && qCov >= 0.7 && pCov >= 0.3) {
+          const score = qCov * 0.7 + pCov * 0.3;
+          if (score > bestScore || (score === bestScore && hits > bestHits)) { best = p; bestScore = score; bestHits = hits; }
+        }
+      }
+      return best;
     }
 
     function solveLocal(text, course) {
-      const v = evalMath(text);
-      if (v !== null) {
-        const r = Number.isInteger(v) ? v : Number(v.toFixed(6));
-        return { kind: 'Exact Calculation', head: `Result = ${r}`, steps: [`Expression: ${text}`, 'Applied standard order of operations.', `Evaluated to ${r}.`] };
+      let v = null;
+      try { v = evalMath(text); } catch (err) {
+        if (err instanceof LocalMathError) return { error: err.message };
       }
-      const words = text.toLowerCase().split(/\W+/).filter(w => w.length > 3);
-      const mp = course.problems.find(p => words.some(w => (p.title + ' ' + p.prompt).toLowerCase().includes(w)));
-      if (mp) return { kind: 'Matched Walkthrough', head: mp.title, steps: [mp.hint ? `Hint: ${mp.hint}` : 'Check course definitions.', ...mp.steps, `Answer: ${mp.answer}`] };
-      const mm = course.materials.find(m => words.some(w => (m.title + ' ' + (m.content||'')).toLowerCase().includes(w)));
-      return { kind: 'Structured Breakdown', head: 'Study approach', steps: ['Write down given facts and target goal.', mm ? `Closest note: ${mm.title}` : `Review your ${course.materials.length} uploaded files.`, 'Test a small concrete case to verify edge cases.'] };
+      if (v !== null) {
+        const steps = [`Evaluated ${text} using standard order of operations.`];
+        if (/\b(?:a?sin|a?cos|a?tan)\s*\(/i.test(text)) steps.push('Trigonometric functions were evaluated in radians.');
+        steps.push(`Result = ${v}.`);
+        return { kind: 'Exact calculation', head: String(v), steps, provider: 'local' };
+      }
+      const mp = matchCourseProblemLocal(text, course.problems);
+      if (mp) return { kind: 'Course walkthrough', head: mp.answer || mp.title, steps: [mp.hint ? `Hint: ${mp.hint}` : null, ...mp.steps].filter(Boolean), provider: 'local', grounded: true };
+      const words = sigTokens(text);
+      const mm = words.length ? course.materials.find(m => words.some(w => normMatchText(m.title + ' ' + (m.content || '')).includes(w))) : null;
+      return { kind: 'Study guidance', head: 'Offline mode — connect the server AI solver for full step-by-step answers.', steps: ['Write down given facts and target goal.', mm ? `Closest note: ${mm.title}` : `Review your ${course.materials.length} uploaded files.`, 'Test a small concrete case to verify edge cases.'], provider: 'local' };
     }
 
     function brainstormReply(q, c) {
@@ -720,7 +876,7 @@
         </div>`;
 
       root.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
-        stopTimer(); ui.courseId = b.dataset.open; ui.tab = 'materials'; ui.examMode = false; ui.solverRes = null; render(); window.scrollTo(0,0);
+        stopTimer(); ui.courseId = b.dataset.open; ui.tab = 'materials'; ui.examMode = false; ui.solverInput = ''; ui.solverRes = null; ui.solverError = null; ui.solverLoading = false; render(); window.scrollTo(0,0);
       });
       document.getElementById('home-add-course').onclick = openCourseModal;
       document.getElementById('card-add-course').onclick = openCourseModal;
@@ -765,20 +921,33 @@
               </div>
             </div>`).join('')}</div>` : `<div class="card" style="text-align:center; padding:44px; color:var(--muted);">No materials yet — click + Add to upload.</div>`}`;
       } else if (ui.tab === 'solver') {
+        const aiNote = API_AVAILABLE && remoteReady && ui.aiStatus
+          ? (ui.aiStatus.configured
+              ? `AI connected: ${ui.aiStatus.activeProvider}${ui.aiStatus.model ? ` (${ui.aiStatus.model})` : ''}`
+              : 'Offline solver active (exact math + saved course problems). Set GEMINI_API_KEY in .env for AI solving.')
+          : 'Works offline for math expressions and saved course problems.';
         body = `
           <div class="two-col">
             <div class="stack">
               <div class="card stack">
-                <strong>Quick problem solver</strong>
-                <textarea id="sol-in" class="textarea" rows="3" placeholder="Try: (12 * 4 + 8) / 7  or  sqrt(144) + 3^2  or paste a question...">${esc(ui.solverInput)}</textarea>
-                <div class="row">
-                  <button id="run-sol" class="btn-primary" style="flex:1; justify-content:center;">Solve &amp; break down</button>
-                  <button id="save-sol" class="btn-ghost" title="Save to bank">Save</button>
+                <div class="between">
+                  <strong>Quick problem solver</strong>
+                  <span class="tag">${ui.aiStatus?.configured ? esc(ui.aiStatus.activeProvider) : 'local'}</span>
                 </div>
+                <textarea id="sol-in" class="textarea" rows="3" placeholder="Try: (12 * 4 + 8) / 7  or  sqrt(144) + 3^2  or paste a question...">${esc(ui.solverInput)}</textarea>
+                <div class="small muted">${esc(aiNote)}</div>
+                <div class="row">
+                  <button id="run-sol" class="btn-primary" style="flex:1; justify-content:center;" ${ui.solverLoading ? 'disabled' : ''}>${ui.solverLoading ? 'Solving…' : 'Solve &amp; break down'}</button>
+                  <button id="save-sol" class="btn-ghost" title="Save to bank" ${ui.solverLoading ? 'disabled' : ''}>Save</button>
+                </div>
+                ${ui.solverError ? `<div class="step-box" style="background:var(--rose-soft); color:var(--rose);"><strong>Could not evaluate:</strong> ${esc(ui.solverError)}</div>` : ''}
                 ${ui.solverRes ? `<div class="step-box" style="background:${col.soft};">
-                  <div class="small" style="font-weight:700; color:${col.hex};">${esc(ui.solverRes.kind)}</div>
-                  <div style="font-weight:800; font-size:17px; margin:4px 0 6px;">${esc(ui.solverRes.head)}</div>
-                  <ul style="padding-left:18px;">${ui.solverRes.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>
+                  <div class="between" style="margin-bottom:4px;">
+                    <span class="small" style="font-weight:700; color:${col.hex};">${esc(ui.solverRes.kind)}</span>
+                    ${ui.solverRes.provider ? `<span class="tag">${esc(ui.solverRes.model || ui.solverRes.provider)}</span>` : ''}
+                  </div>
+                  <div style="font-weight:800; font-size:16px; margin:4px 0 8px; white-space:pre-wrap;">${esc(ui.solverRes.head)}</div>
+                  ${ui.solverRes.steps?.length ? `<ol style="padding-left:18px; display:flex; flex-direction:column; gap:4px;">${ui.solverRes.steps.map(s=>`<li style="white-space:pre-wrap;">${esc(s)}</li>`).join('')}</ol>` : ''}
                 </div>` : ''}
               </div>
               <details class="card">
@@ -806,6 +975,7 @@
                   <div class="row">
                     ${pr.hint ? `<button class="btn-ghost" style="height:32px; font-size:12px;" data-hint="${pr.id}">${ui.hints[pr.id]?'Hide hint':'Show hint'}</button>` : ''}
                     <button class="btn-ghost" style="height:32px; font-size:12px; background:${col.soft}; color:${col.hex}; border-color:transparent;" data-sol="${pr.id}">${ui.sols[pr.id]?'Hide steps':'Reveal solution'}</button>
+                    <button class="btn-ghost" style="height:32px; font-size:12px; color:var(--rose);" data-del-problem="${pr.id}" title="Delete this problem">Delete</button>
                   </div>
                   ${ui.hints[pr.id] && pr.hint ? `<div class="hint-box"><strong>Hint:</strong> ${esc(pr.hint)}</div>` : ''}
                   ${ui.sols[pr.id] ? `<div class="step-box"><ol style="padding-left:18px; margin-bottom:8px;">${pr.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><strong>Answer: ${esc(pr.answer)}</strong></div>` : ''}
@@ -902,15 +1072,27 @@
               <h1 style="font-size:26px; font-weight:800; letter-spacing:-.02em;">${esc(c.name)}</h1>
             </div>
           </div>
-          <div style="min-width:140px;">
+          <div class="row" style="gap:10px;">
+            <button id="delete-course" class="btn-ghost" style="color:var(--rose); height:34px;">Delete course</button>
+            <div style="min-width:140px;">
             <div class="progress-meta"><span>Readiness</span><strong>${p}%</strong></div>
             <div class="progress-track"><div class="progress-fill" style="width:${p}%; background:${col.hex};"></div></div>
+            </div>
           </div>
         </div>
         <div class="tabs">${tabs.map(([id, label]) => `<button class="tab-btn ${ui.tab===id?'active':''}" data-tab="${id}">${label}</button>`).join('')}</div>
         ${body}`;
 
-      document.getElementById('go-home').onclick = () => { stopTimer(); ui.courseId = null; ui.examMode = false; render(); };
+      document.getElementById('go-home').onclick = () => { stopTimer(); ui.courseId = null; ui.examMode = false; ui.solverInput = ''; ui.solverRes = null; ui.solverError = null; ui.solverLoading = false; render(); };
+      document.getElementById('delete-course').onclick = async () => {
+        if (!window.confirm(`Delete ${c.code} · ${c.name}? This removes its materials, problems, brainstorms, ideas, and exam history.`)) return;
+        if (API_AVAILABLE && remoteReady) {
+          try { await apiRequest(`/api/courses/${encodeURIComponent(c.id)}`, { method:'DELETE' }); }
+          catch (error) { console.error('Course deletion failed:', error); toast('Could not delete the course. Nothing was changed.'); return; }
+        }
+        const sem = getSem(); sem.courses = sem.courses.filter(course => course.id !== c.id);
+        stopTimer(); ui.courseId = null; ui.examMode = false; saveState(); await persistWorkspace(); toast(`${c.code} deleted`); render();
+      };
       root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { stopTimer(); ui.tab = b.dataset.tab; ui.examMode = false; render(); });
 
       if (ui.tab === 'materials') {
@@ -922,21 +1104,61 @@
         root.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { c.materials = c.materials.filter(x=>x.id!==b.dataset.del); saveState(); toast('Removed'); render(); });
         root.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => openPreview(c, b.dataset.pv));
       } else if (ui.tab === 'solver') {
-        document.getElementById('run-sol').onclick = async () => {
-          const v = document.getElementById('sol-in').value.trim(); ui.solverInput = v; if (!v) return toast('Enter a problem first');
-          if (API_AVAILABLE && remoteReady) {
-            try {
-              const result = await apiRequest(`/api/courses/${encodeURIComponent(c.id)}/solver`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ question:v }) });
-              ui.solverRes = { kind: result.kind, head: result.answer, steps: result.steps || [] };
-            } catch (error) { console.error('Solver request failed:', error); ui.solverRes = solveLocal(v, c); toast('Using the offline solver.'); }
-          } else ui.solverRes = solveLocal(v, c);
+        const runSolver = async () => {
+          if (ui.solverLoading) return;
+          const v = document.getElementById('sol-in').value.trim();
+          ui.solverInput = v;
+          if (!v) return toast('Enter a problem first');
+          ui.solverError = null;
+          ui.solverRes = null;
+          ui.solverLoading = true;
           render();
+          try {
+            if (API_AVAILABLE && remoteReady) {
+              try {
+                const result = await apiRequest(`/api/courses/${encodeURIComponent(c.id)}/solver`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ question:v }) });
+                ui.solverRes = { kind: result.kind, head: result.answer, steps: result.steps || [], provider: result.provider, model: result.model, grounded: result.grounded };
+              } catch (error) {
+                if (error.status === 401) { openAuthModal('Please sign in to use the solver.'); return; }
+                if (error.status === 422 || error.status === 400) { ui.solverError = error.message; return; }
+                console.error('Solver request failed:', error);
+                const local = solveLocal(v, c);
+                if (local.error) ui.solverError = local.error;
+                else { ui.solverRes = local; toast('Using the offline solver.'); }
+              }
+            } else {
+              const local = solveLocal(v, c);
+              if (local.error) ui.solverError = local.error;
+              else ui.solverRes = local;
+            }
+          } finally {
+            ui.solverLoading = false;
+            render();
+          }
         };
-        document.getElementById('save-sol').onclick = () => { const v = document.getElementById('sol-in').value.trim(); if (!v) return toast('Enter a problem first'); c.problems.unshift({ id: uid('p'), title: v.slice(0,44), difficulty: 'Exam', mastered: false, prompt: v, hint: '', steps: ui.solverRes ? ui.solverRes.steps : ['Review notes.'], answer: ui.solverRes ? ui.solverRes.head : '—' }); saveState(); toast('Saved to problem bank'); render(); };
+        document.getElementById('run-sol').onclick = runSolver;
+        document.getElementById('sol-in').onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runSolver(); } };
+        document.getElementById('save-sol').onclick = () => {
+          const v = document.getElementById('sol-in').value.trim();
+          if (!v) return toast('Enter a problem first');
+          const safeSteps = (ui.solverRes?.steps?.length ? ui.solverRes.steps : ['Review notes.']).slice(0, 50).map(s => String(s).slice(0, 1000)).filter(Boolean);
+          const safeAnswer = String(ui.solverRes ? ui.solverRes.head : '—').slice(0, 4000) || '—';
+          c.problems.unshift({ id: uid('p'), title: v.slice(0, 80), difficulty: 'Exam', mastered: false, prompt: v.slice(0, 20000), hint: '', steps: safeSteps.length ? safeSteps : ['Review notes.'], answer: safeAnswer });
+          saveState(); toast('Saved to problem bank'); render();
+        };
         document.getElementById('np-save').onclick = () => { const t = document.getElementById('np-title').value.trim(), pr = document.getElementById('np-prompt').value.trim(); if (!t||!pr) return toast('Add title & prompt'); c.problems.unshift({ id: uid('p'), title: t, difficulty: document.getElementById('np-diff').value, mastered: false, prompt: pr, hint: '', steps: ['Work step by step using your notes.'], answer: document.getElementById('np-ans').value.trim()||'—' }); saveState(); toast('Problem added'); render(); };
         root.querySelectorAll('[data-hint]').forEach(b => b.onclick = () => { ui.hints[b.dataset.hint] = !ui.hints[b.dataset.hint]; render(); });
         root.querySelectorAll('[data-sol]').forEach(b => b.onclick = () => { ui.sols[b.dataset.sol] = !ui.sols[b.dataset.sol]; render(); });
         root.querySelectorAll('[data-mast]').forEach(b => b.onclick = () => { const x = c.problems.find(p=>p.id===b.dataset.mast); if (x) { x.mastered = !x.mastered; saveState(); render(); } });
+        root.querySelectorAll('[data-del-problem]').forEach(b => b.onclick = async () => {
+          const problem = c.problems.find(item => item.id === b.dataset.delProblem); if (!problem) return;
+          if (!window.confirm(`Delete “${problem.title}”? This cannot be undone.`)) return;
+          if (API_AVAILABLE && remoteReady) {
+            try { await apiRequest(`/api/courses/${encodeURIComponent(c.id)}/problems/${encodeURIComponent(problem.id)}`, { method:'DELETE' }); }
+            catch (error) { console.error('Problem deletion failed:', error); toast('Could not delete the problem. Nothing was changed.'); return; }
+          }
+          c.problems = c.problems.filter(item => item.id !== problem.id); delete ui.hints[problem.id]; delete ui.sols[problem.id]; saveState(); await persistWorkspace(); toast('Problem deleted'); render();
+        });
       } else if (ui.tab === 'brainstorm') {
         const send = async txt => {
           const question = txt.trim(); if (!question) return;
@@ -1031,7 +1253,7 @@
       box.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { ui.courseId = b.dataset.sc; ui.tab = b.dataset.st; document.getElementById('search-modal').classList.remove('open'); render(); });
     }
 
-    document.getElementById('btn-home').onclick = () => { stopTimer(); ui.courseId = null; ui.examMode = false; render(); };
+    document.getElementById('btn-home').onclick = () => { stopTimer(); ui.courseId = null; ui.examMode = false; ui.solverInput = ''; ui.solverRes = null; ui.solverError = null; ui.solverLoading = false; render(); };
     document.getElementById('semester-select').onchange = e => { stopTimer(); state.activeSemId = e.target.value; ui.courseId = null; saveState(); render(); };
     document.getElementById('btn-theme').onclick = () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; saveState(); render(); };
     document.getElementById('btn-upload').onclick = openUploadModal;
@@ -1095,7 +1317,25 @@
     document.getElementById('close-preview').onclick = () => document.getElementById('preview-modal').classList.remove('open');
     document.getElementById('pv-toggle').onclick = () => { const c = getCourse(); if (!c) return; const m = c.materials.find(x=>x.id===ui.previewId); if (!m) return; m.reviewed = !m.reviewed; saveState(); openPreview(c, m.id); render(); };
     document.getElementById('pv-brainstorm').onclick = () => { const c = getCourse(); if (!c) return; const m = c.materials.find(x=>x.id===ui.previewId); document.getElementById('preview-modal').classList.remove('open'); ui.tab = 'brainstorm'; if (m) { c.chat.push({role:'user',text:`Key ideas in ${m.title}`}); c.chat.push({role:'bot',text:brainstormReply(m.title, c)}); saveState(); } render(); };
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open')); });
+    document.getElementById('auth-form').onsubmit = async e => {
+      e.preventDefault();
+      const token = document.getElementById('auth-token').value.trim();
+      const err = document.getElementById('auth-error');
+      const btn = document.getElementById('auth-submit');
+      err.style.display = 'none'; btn.disabled = true; btn.textContent = 'Checking…';
+      try {
+        await apiRequest('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+        document.getElementById('auth-token').value = '';
+        document.getElementById('auth-modal').classList.remove('open');
+        await hydrateWorkspace();
+      } catch (error) {
+        err.textContent = error.message || 'Invalid passcode';
+        err.style.display = 'block';
+      } finally {
+        btn.disabled = false; btn.textContent = 'Unlock';
+      }
+    };
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.modal-backdrop').forEach(m => { if (m.id !== 'auth-modal') m.classList.remove('open'); }); });
 
     render();
     hydrateWorkspace();

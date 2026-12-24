@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: folio-study-hub
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: folio-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "3000"
+      - key: DATA_DIR
+        value: /data
+      - key: TRUST_PROXY
+        value: "true"
+      - key: AI_PROVIDER
+        value: auto
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      - key: FOLIO_ACCESS_TOKEN
+        generateValue: true

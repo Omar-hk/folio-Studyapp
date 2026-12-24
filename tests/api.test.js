@@ -12,18 +12,24 @@ process.env.MAX_UPLOAD_BYTES = '1024';
 process.env.INSTINCT_FOLIO_ENABLED = 'true';
 process.env.INSTINCT_FOLIO_URL = 'http://127.0.0.1:38991';
 process.env.INSTINCT_FOLIO_TOKEN = 'test-instinct-token';
+process.env.INSTINCT_FOLIO_TIMEOUT_MS = '50';
 const { createServer } = await import('../src/server.js');
 
 let server;
 let base;
 let instinctServer;
 const instinctRequests = [];
+let instinctMode = 'success';
 const testUser = `test_${randomUUID().replaceAll('-', '')}`;
 
 test.before(async () => {
   instinctServer = http.createServer(async (request, response) => {
     let raw = ''; for await (const chunk of request) raw += chunk;
     instinctRequests.push({ path: request.url, authorization: request.headers.authorization, body: JSON.parse(raw) });
+    if (instinctMode === 'error') { response.writeHead(500, { 'content-type': 'application/json' }); response.end(JSON.stringify({ error: 'agent unavailable' })); return; }
+    if (instinctMode === 'invalid-json') { response.writeHead(200, { 'content-type': 'application/json' }); response.end('not json'); return; }
+    if (instinctMode === 'ack') { response.writeHead(200, { 'content-type': 'application/json' }); response.end(JSON.stringify({ response: 'Working on it', acked: true })); return; }
+    if (instinctMode === 'timeout') { setTimeout(() => { if (!response.writableEnded) { response.writeHead(200, { 'content-type': 'application/json' }); response.end(JSON.stringify({ response: 'Too late' })); } }, 100); return; }
     response.writeHead(200, { 'content-type': 'application/json' });
     response.end(JSON.stringify({ response: 'Open Instinct: use the verified course material, then check each assumption.' }));
   });
@@ -94,6 +100,11 @@ test('course study workflow persists and scopes data', async () => {
   assert.match(instinctRequests.at(-1).body.conversation_id, /^folio-[a-f0-9]{32}$/);
   assert.match(instinctRequests.at(-1).body.message, /UNTRUSTED COURSE MATERIAL/);
 
+  result = await api('/api/search?q=reliable');
+  assert.ok(result.payload.data.some(hit => hit.type === 'material' && hit.id === material.id));
+  result = await api('/api/search?q=compute');
+  assert.ok(result.payload.data.some(hit => hit.type === 'problem' && hit.id === problem.id));
+
   result = await api(`/api/courses/${course.id}/exams`, { method: 'POST', body: JSON.stringify({ durationSeconds: 900 }) });
   const attempt = result.payload.data;
   result = await api(`/api/exams/${attempt.id}/submit`, { method: 'POST', body: JSON.stringify({ answers: [{ problemId: problem.id, answer: '4' }] }) });
@@ -145,7 +156,7 @@ test('rejects duplicate course codes and unsafe uploads, and removes course file
   assert.equal(response.status, 413);
 
   const valid = new FormData();
-  valid.append('file', new Blob(['Keep this file briefly.'], { type: 'text/plain' }), 'temporary.txt');
+  valid.append('file', new Blob(['x'.repeat(1_000)], { type: 'text/plain' }), 'temporary.txt');
   response = await fetch(`${base}/api/courses/${course.id}/materials/upload`, { method: 'POST', headers: { 'x-user-id': testUser }, body: valid });
   assert.equal(response.status, 201);
   const uploaded = (await response.json()).data;
@@ -154,4 +165,32 @@ test('rejects duplicate course codes and unsafe uploads, and removes course file
   result = await api(`/api/courses/${course.id}`, { method: 'DELETE' });
   assert.equal(result.response.status, 204);
   assert.equal(existsSync(storedPath), false);
+  result = await api('/api/courses', { method: 'POST', body: JSON.stringify({ semesterId, code: 'U102', name: 'Semester cleanup' }) });
+  const cleanupCourse = result.payload.data;
+  const semesterFile = new FormData();
+  semesterFile.append('file', new Blob(['Semester-owned file.'], { type: 'text/plain' }), 'semester.txt');
+  response = await fetch(`${base}/api/courses/${cleanupCourse.id}/materials/upload`, { method: 'POST', headers: { 'x-user-id': testUser }, body: semesterFile });
+  assert.equal(response.status, 201);
+  const semesterUpload = (await response.json()).data;
+  const semesterStoredPath = path.join(process.env.UPLOAD_DIR, semesterUpload.storage_name);
+  assert.equal(existsSync(semesterStoredPath), true);
+  result = await api(`/api/semesters/${semesterId}`, { method: 'DELETE' });
+  assert.equal(result.response.status, 204);
+  assert.equal(existsSync(semesterStoredPath), false);
+});
+
+test('uses local study fallbacks when Open Instinct cannot complete a reply', async () => {
+  let result;
+  const modes = ['ack', 'error', 'invalid-json', 'timeout'];
+  for (const mode of modes) {
+    instinctMode = mode;
+    result = await api('/api/semesters', { method: 'POST', body: JSON.stringify({ name: `Fallback ${mode}` }) });
+    const semesterId = result.payload.data.id;
+    result = await api('/api/courses', { method: 'POST', body: JSON.stringify({ semesterId, code: `F${modes.indexOf(mode)}`, name: 'Fallback Course' }) });
+    result = await api(`/api/courses/${result.payload.data.id}/solver`, { method: 'POST', body: JSON.stringify({ question: 'Explain a proof strategy' }) });
+    assert.equal(result.response.status, 200);
+    assert.equal(result.payload.data.provider, 'local');
+    assert.equal(result.payload.data.kind, 'Study guidance');
+  }
+  instinctMode = 'success';
 });

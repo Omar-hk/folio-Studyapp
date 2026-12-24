@@ -1,0 +1,10 @@
+.git
+.gitignore
+.env
+data
+uploads
+tests
+README.md
+render.yaml
+node_modules
+*.log
